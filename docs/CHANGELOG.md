@@ -15,6 +15,11 @@ Format wpisu — nowe na górze:
 
 ---
 
+## [w toku] 2026-11-24 — Widoczna edycja składnika przepisu (v79)
+**Co:** karta składnika w przepisie ma przycisk ✎; modal w trybie edycji ma tytuł „Edytuj składnik” i przycisk „Zapisz zmiany”.
+**Dlaczego:** edycja (np. gramatury) działała po kliknięciu w kartę, ale nic tego nie sygnalizowało — wyglądało, że się nie da.
+**Pliki:** `js/recipes.js`, `index.html`, `css/style.css`, `sw.js`.
+
 ## [w toku] 2026-11-22 — Wyszukiwanie i sztuki przy składniku przepisu (v78)
 **Co:** pole nazwy składnika podpowiada produkty (ulubione → składniki innych przepisów → historia wpisów) i wypełnia makro na 100g; nowe pola „Sztuk” i „g / szt.” liczą wagę (np. 5 × 60 g = 300 g).
 **Dlaczego:** w modalu składnika nie było wyszukiwania po historii, a „5 jajek” trzeba było przeliczać ręcznie.

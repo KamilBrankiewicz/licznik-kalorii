@@ -1249,6 +1249,16 @@ h1.page-title {
   white-space: nowrap;
 }
 
+.recipe-ingredient-card .ing-edit {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 2px 4px;
+  line-height: 1;
+}
+
 .recipe-ingredient-card .ing-delete {
   background: none;
   border: none;

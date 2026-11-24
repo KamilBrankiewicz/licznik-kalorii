@@ -68,6 +68,7 @@ const Recipes = (() => {
           <div class="ing-meta">${ing.grams}g · B:${Math.round((ing.per100g.protein || 0) * ing.grams / 100)} W:${Math.round((ing.per100g.carbs || 0) * ing.grams / 100)} T:${Math.round((ing.per100g.fat || 0) * ing.grams / 100)}</div>
         </div>
         <div class="ing-kcal">${ingKcal} kcal</div>
+        <button class="ing-edit" aria-label="Edytuj">✎</button>
         <button class="ing-delete" data-idx="${idx}" aria-label="Usuń">×</button>
       `;
       list.appendChild(card);
@@ -336,6 +337,8 @@ const Recipes = (() => {
   function openIngredientModal(editIdx) {
     ingredientEditIndex = editIdx != null ? editIdx : null;
     const ing = editIdx != null ? recipeIngredients[editIdx] : null;
+    document.getElementById('ingredientModalTitle').textContent = ing ? 'Edytuj składnik' : 'Dodaj składnik';
+    document.getElementById('saveIngredientBtn').textContent = ing ? 'Zapisz zmiany' : 'Dodaj składnik';
 
     document.getElementById('ingredientName').value = ing ? ing.name : '';
     document.getElementById('ingredientGrams').value = ing ? ing.grams : '';
