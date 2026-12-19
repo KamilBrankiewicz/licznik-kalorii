@@ -439,6 +439,13 @@ html, body {
 .inbody-manage .form-row-2, .inbody-manage #inbodyPhotoBtn { margin-top: 10px; }
 .inbody-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--border); }
 .inbody-row:first-of-type { margin-top: 10px; }
+.body-quality { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.body-quality h4 { margin: 0 0 4px; font-size: 14px; }
+.body-quality .review-row { grid-template-columns: auto 1fr; border: none; padding-bottom: 0; }
+.body-quality .review-value { justify-content: flex-end; text-align: right; }
+.body-quality p { margin: 2px 0 6px; font-size: 13px; }
+.quality-good { color: var(--accent); }
+.quality-warn { color: var(--warning); }
 .goal-advice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; font-size: 13px; }
 .goal-advice span { flex: 1 1 180px; }
 .weight-trend .review-row { grid-template-columns: auto 1fr; }

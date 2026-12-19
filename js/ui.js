@@ -1268,6 +1268,100 @@ const UI = (() => {
     </div>`;
   }
 
+  // ── Jakość masy / redukcji: ile ze zmiany wagi to tłuszcz ──
+
+  const QUALITY_NOISE_KG = 1; // mniejsza zmiana tłuszczu i reszty naraz = błąd pomiaru
+  const QUALITY_MIN_GAP_DAYS = 28;
+  const QUALITY_HOME_DAYS = 56;
+  const WAIST_NOISE_CM = 1;
+
+  // Progi (40/60% przy przybieraniu, 25/40% przy chudnięciu) to praktyczne przybliżenie, nie norma
+  function changeVerdict(fat, lean) {
+    if (Math.abs(fat) < QUALITY_NOISE_KG && Math.abs(lean) < QUALITY_NOISE_KG) return { cls: '', text: 'Zmiana w granicach błędu pomiaru.' };
+    if (fat <= 0 && lean >= 0) return { cls: 'quality-good', text: fat <= -0.5 && lean >= 0.5 ? 'Bardzo dobrze: mniej tłuszczu, więcej reszty.' : fat > -0.5 ? 'Bardzo dobrze: przybyło głównie reszty.' : 'Bardzo dobrze: ubył prawie sam tłuszcz.' };
+    if (fat >= 0 && lean <= 0) return { cls: 'quality-warn', text: 'Słabo: przybyło tłuszczu, a nie reszty.' };
+    const fatShare = Math.round(fat / (fat + lean) * 100);
+    if (fat > 0) {
+      const text = `tłuszcz to ok. ${fatShare}% przyrostu.`;
+      return fatShare <= 40 ? { cls: 'quality-good', text: `Dobrze: ${text}` }
+        : fatShare <= 60 ? { cls: '', text: `Przeciętnie: ${text}` } : { cls: 'quality-warn', text: `Za dużo tłuszczu: ${text}` };
+    }
+    const text = `tłuszcz to ok. ${fatShare}% spadku.`;
+    return fatShare >= 75 ? { cls: 'quality-good', text: `Dobrze: ${text}` }
+      : fatShare >= 60 ? { cls: '', text: `Przeciętnie: ${text}` } : { cls: 'quality-warn', text: `Dużo spadku poza tłuszczem: ${text}` };
+  }
+
+  // Dwa ostatnie InBody w odstępie ≥28 dni — jedyne porównanie, które oceniamy na serio
+  function inbodyChange() {
+    const list = Storage.getInbodyHistory().map(withFat).filter((p) => p.fat != null);
+    const to = list[list.length - 1];
+    const from = to && list.filter((p) => Storage.daysBetween(p.date, to.date) >= QUALITY_MIN_GAP_DAYS).pop();
+    return from ? { from: from.date, to: to.date, kg: to.kg - from.kg, fat: to.fat - from.fat } : null;
+  }
+
+  // Waga domowa: średnie z pierwszych i ostatnich 7 dni okna, bo pojedynczy pomiar PBF za bardzo skacze
+  function homeScaleChange() {
+    const today = toDateStr(new Date());
+    const pts = Storage.getWeightHistory().map(withFat)
+      .filter((p) => p.fat != null && p.date <= today && p.date > shiftDateStr(today, -QUALITY_HOME_DAYS));
+    if (!pts.length) return null;
+    const from = pts[0].date;
+    const to = pts[pts.length - 1].date;
+    const first = pts.filter((p) => p.date <= shiftDateStr(from, 6));
+    const last = pts.filter((p) => p.date >= shiftDateStr(to, -6));
+    if (first.length < 3 || last.length < 3 || Storage.daysBetween(from, to) < QUALITY_MIN_GAP_DAYS) return null;
+    const mean = (list, key) => list.reduce((s, p) => s + Number(p[key]), 0) / list.length;
+    return { from, to, kg: mean(last, 'kg') - mean(first, 'kg'), fat: mean(last, 'fat') - mean(first, 'fat') };
+  }
+
+  // Pas z ostatnich 56 dni na tle zmiany wagi w tym samym czasie
+  function waistChange() {
+    const today = toDateStr(new Date());
+    const pts = Storage.getWaistHistory().filter((p) => p.date <= today && p.date > shiftDateStr(today, -QUALITY_HOME_DAYS));
+    const from = pts[0];
+    const to = pts[pts.length - 1];
+    if (!from || Storage.daysBetween(from.date, to.date) < 14) return null;
+    const averages = rollingWeekAvg(Storage.getWeightHistory().filter((p) => Number(p.kg) > 0), 'kg');
+    const kgAt = (date) => averages.filter((p) => p.date <= date && Storage.daysBetween(p.date, date) <= 7).pop();
+    const a = kgAt(from.date);
+    const b = kgAt(to.date);
+    const cm = to.waist - from.waist;
+    const kg = a && b ? b.kg - a.kg : null;
+    let verdict = { cls: '', text: 'Zmiana w granicach błędu pomiaru.' };
+    if (cm < -WAIST_NOISE_CM) verdict = { cls: 'quality-good', text: 'Pas maleje, zwykle oznacza to mniej tłuszczu.' };
+    else if (cm > WAIST_NOISE_CM) {
+      verdict = kg != null && kg > 0 && cm / kg <= 1
+        ? { cls: '', text: 'Pas rośnie wolniej niż waga.' }
+        : { cls: 'quality-warn', text: 'Pas rośnie szybciej niż waga, zwykle oznacza to przyrost tłuszczu.' };
+    }
+    return { from: from.date, to: to.date, cm, verdict };
+  }
+
+  function bodyQualityHtml(settings) {
+    const inbody = inbodyChange();
+    const home = homeScaleChange();
+    const waist = waistChange();
+    if (!inbody && !home && !waist) return '';
+    const day = (date) => fullDatePl(date).slice(0, 5);
+    const block = (label, c, value, detail, verdict) => `<div class="review-row"><span class="review-label">${label} ${day(c.from)}–${day(c.to)}</span><span class="review-value">${value}</span></div>
+      <p>${detail}<span class="${verdict.cls}">${verdict.text}</span></p>`;
+    const massBlock = (label, c) => {
+      // różnica z zaokrąglonych liczb, żeby tłuszcz + reszta zawsze dawały pokazaną zmianę wagi
+      const kg = Math.round(c.kg * 10) / 10;
+      const fat = Math.round(c.fat * 10) / 10;
+      const lean = kg - fat;
+      return block(label, c, `${signedNum(kg)} kg`, `Tłuszcz ${signedNum(fat)} kg, reszta ${signedNum(lean)} kg. `, changeVerdict(fat, lean));
+    };
+    const title = { cut: 'Jakość redukcji', bulk: 'Jakość masy' }[settings.goalMode] || 'Skład zmiany wagi';
+    return `<div class="body-quality">
+      <h4>${title}</h4>
+      ${inbody ? massBlock('InBody', inbody) : '<p class="hint">Dokładna ocena pojawi się po dwóch pomiarach InBody w odstępie co najmniej 4 tygodni.</p>'}
+      ${home ? massBlock('Waga domowa', home) : ''}
+      ${waist ? block('Pas', waist, `${signedNum(waist.cm)} cm`, '', waist.verdict) : ''}
+      <div class="hint review-hint">Reszta to mięśnie, woda i glikogen.${home ? ' Skład ciała z wagi domowej jest tylko orientacyjny, rozstrzyga InBody.' : ''}</div>
+    </div>`;
+  }
+
   // points = waga domowa (linia średniej + kropki), inbody = osobna seria. Kilogramy z obu urządzeń
   // są porównywalne, więc dla 'kg' InBody wchodzi do wspólnej linii; SMM i PBF mają własną linię.
   function buildWeightChart(allPoints, allInbody, key, unit, pad, forecast) {
@@ -1487,6 +1581,7 @@ const UI = (() => {
         ${chart.stats ? `<div class="week-stats weight-stats-row">${chart.stats}</div>` : ''}
         ${inbodySummaryHtml(chart.inbody, metric, configs[metric].unit, labels[metric])}` : '<div class="hint">Brak pomiarów w tym zakresie.</div>'}
         ${metric === 'kg' ? weightTrendHtml(trend, settings) : ''}
+        ${metric === 'kg' || metric === 'fat' ? bodyQualityHtml(settings) : ''}
         ${metric === 'waist' ? '<div class="hint review-hint">Mierz rano, na czczo, na wysokości pępka. Różnica do ok. 1 cm to zwykle błąd pomiaru.</div>' : ''}
         ${inbodyManageHtml(manageOpen === true)}
       </div>

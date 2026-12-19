@@ -15,6 +15,12 @@ Format wpisu — nowe na górze:
 
 ---
 
+## [w toku] 2026-12-19 — Jakość masy / redukcji (v86)
+**Co:** sekcja na karcie wagi (zakładki „Waga” i „Tłuszcz kg”): zmiana wagi podzielona na tłuszcz i resztę z krótką oceną, osobno dla InBody i wagi domowej, oraz zmiana pasa.
+**Dlaczego:** sama zmiana kg nie mówi, czy masa lub redukcja idzie w dobrą stronę; dane trzeba było porównywać ręcznie.
+**Pliki:** `js/ui.js`, `css/style.css`, `index.html`, `sw.js`.
+**Uwagi:** nic nie jest zapisywane. InBody: dwa ostatnie pomiary w odstępie ≥28 dni. Waga domowa: średnie z pierwszych i ostatnich 7 dni z 56, tylko orientacyjnie; serii nie wolno mieszać. Zmiana tłuszczu i reszty poniżej 1 kg (pas: do 1 cm) = błąd pomiaru, bez oceny. Progi w `changeVerdict` to praktyczne przybliżenie.
+
 ## [w toku] 2026-12-19 — Cel kcal dostrajany do tempa i prognoza wagi (v85)
 **Co:** w Ustawieniach planowane tempo i waga docelowa. Karta wagi pokazuje prognozę na 4 tygodnie (też na wykresie), przedział dat osiągnięcia wagi docelowej i czy cel kcal pasuje do planu. Gdy nie pasuje, proponuje nowy cel jednym przyciskiem, także w pasku podpowiedzi.
 **Dlaczego:** cel kcal był ustawiany na oko i nie reagował na to, co pokazuje waga.
