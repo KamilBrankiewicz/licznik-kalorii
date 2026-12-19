@@ -40,6 +40,8 @@ const Storage = (() => {
     fatGoal: 70,
     fiberGoal: 30,
     goalMode: 'cut', // 'cut' (redukcja) | 'maintain' (utrzymanie) | 'bulk' (masa) — kierunek oceny kcal
+    targetPace: 0.2, // planowane tempo kg/tydz., bez znaku — kierunek wynika z goalMode
+    goalWeight: 0, // waga docelowa w kg, 0 = brak
     geminiApiKey: '',
     firebaseConfig: '',
     healthProfile: '',

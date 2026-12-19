@@ -15,6 +15,18 @@ Format wpisu — nowe na górze:
 
 ---
 
+## [w toku] 2026-12-19 — Cel kcal dostrajany do tempa i prognoza wagi (v85)
+**Co:** w Ustawieniach planowane tempo i waga docelowa. Karta wagi pokazuje prognozę na 4 tygodnie (też na wykresie), przedział dat osiągnięcia wagi docelowej i czy cel kcal pasuje do planu. Gdy nie pasuje, proponuje nowy cel jednym przyciskiem, także w pasku podpowiedzi.
+**Dlaczego:** cel kcal był ustawiany na oko i nie reagował na to, co pokazuje waga.
+**Pliki:** `js/ui.js`, `js/storage.js`, `index.html`, `css/style.css`, `sw.js`.
+**Uwagi:** nowe pola `settings.targetPace` (bez znaku, kierunek z `goalMode`) i `goalWeight` (0 = brak). Cel nigdy nie zmienia się sam. Porównujemy cel z zapotrzebowaniem + planowaną nadwyżką, nie tempo z planem — bo odchyłka tempa może wynikać z jedzenia innego niż cel. Propozycja dopiero, gdy cel wypada poza zakres, ≥14 dni od ostatniej zmiany, krok ≤150 kcal, nie poniżej 1500 kcal. Wyjątek: cel po złej stronie zapotrzebowania (np. po zmianie trybu) — pełna zmiana od razu. Różnica kcal idzie w węglowodany.
+
+## [w toku] 2026-12-19 — Zapotrzebowanie jako zakres, z okna do 56 dni (v84)
+**Co:** karta wagi pokazuje zapotrzebowanie jako zakres kcal, liczony z najdłuższego okna (56, 42 lub 28 dni) z kompletnym logowaniem. Tempo i bilans dalej z 28 dni.
+**Dlaczego:** kilka dni zatrzymanej wody przesuwało wynik z 28 dni o ok. 200 kcal, a jedna liczba udawała dokładność, której nie ma.
+**Pliki:** `js/ui.js`, `index.html`, `sw.js`.
+**Uwagi:** okno dłuższe niż 28 dni wymaga ≥75% pełnych dni. Zakres = 2 × błąd trendu wagi (z poprawką na autokorelację) i brakujących dni, minimum ±100 kcal. Systematycznego niedologowania zakres nie obejmuje. Dzień ostatniego ważenia nie wchodzi do spożycia (waga poranna jest sprzed jedzenia).
+
 ## [w toku] 2026-12-19 — Masa tłuszczu w kg (v83)
 **Co:** zakładka „Tłuszcz kg” na karcie wagi (osobno waga domowa i InBody) oraz kilogramy przy polu PBF w Dzienniku.
 **Dlaczego:** procent zmienia się też od mięśni i wody; kilogramy pokazują, ile z przyrostu wagi to tłuszcz.

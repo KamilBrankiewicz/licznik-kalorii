@@ -83,6 +83,8 @@ Entry = {
 Settings = {
   kcalGoal, proteinGoal, carbsGoal, fatGoal, fiberGoal: number,
   goalMode: 'cut'|'maintain'|'bulk',  // kierunek oceny kcal (od v65); brak = 'cut'
+  targetPace: number,  // kg/tydz. bez znaku, kierunek z goalMode (od v85, domyślnie 0.2)
+  goalWeight: number,  // kg, 0 = brak (od v85)
   goalHistory?: [{ date, kcalGoal, proteinGoal, fatGoal, carbsGoal }],  // od v66; [0] = stan przy pierwszym zapisie Ustawień (początek historii), dalej tylko zmiany (jedna na dzień)
   geminiApiKey: string,
   healthProfile: string, partnerUid: string,
@@ -211,8 +213,11 @@ Algorytm (`syncWithCloud` w `ui.js`):
 wchodzą do średnich, „dni w celu”, średniej 7-dniowej, bilansu z wagi i progów analizy AI; dzień w toku
 i niepełne są przygaszone i trafiają do AI z flagą `dzien_w_toku`/`niepelny`. Seria używa tego samego progu.
 
-**Karta wagi (Historia):** tempo i zapotrzebowanie liczy `weightTrendStats` z ostatnich 28 dni przez
-`buildWeightBalance` (regresja, wspólna z analizą AI); zapotrzebowanie = śr. kcal dni pełnych − nachylenie × 7700.
+**Karta wagi (Historia):** `weightTrendStats` liczy tempo z ostatnich 28 dni przez `buildWeightBalance`
+(regresja, wspólna z analizą AI), a zapotrzebowanie z najdłuższego okna 56/42/28 dni z ≥75% pełnych dni
+(dla 28: ≥14 dni) = śr. kcal dni pełnych − nachylenie × 7700, pokazane jako zakres (2 × błąd, min. ±100 kcal).
+`goalAdvice` porównuje cel kcal z tym zakresem przesuniętym o planowane tempo i co najwyżej proponuje zmianę
+(`applyKcalGoal` po kliknięciu); `weightForecast` przedłuża tempo z 28 dni o 4 tygodnie.
 
 **Ustawienia** nie są listą rekordów, więc mają osobną regułę (`syncSettings`): wygrywa nowszy
 `updatedAt`; gdy lokalnie go brak (dane sprzed v64), wygrywa chmura jak dawniej.

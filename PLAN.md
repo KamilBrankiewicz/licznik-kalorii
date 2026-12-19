@@ -77,6 +77,8 @@
   - v73: „Tłuszcz na dawkę (g)” w suplemencie — odhaczone dawki olejów doliczają się do tłuszczu i kcal dnia
   - v74: skaner kodu kreskowego z kreatora przepisu wyświetla się nad modalem przepisu (wcześniej był pod spodem)
   - v75: w kreatorze przepisu przycisk „📦 Zdjęcie składnika” (od v76, wcześniej „Opakowanie”) — zdjęcie opakowania lub samego produktu (bez tabeli /100g), Gemini rozpoznaje produkt i szuka jego wartości odżywczych (Google Search)
+  - v85: planowane tempo i waga docelowa, prognoza wagi, propozycja korekty celu kcal
+  - v84: zapotrzebowanie na karcie wagi jako zakres, z okna do 56 dni
   - v83: masa tłuszczu w kg (liczona z wagi i PBF) na karcie wagi i w Dzienniku
   - v82: przypomnienia w Dzienniku o pomiarze pasa (>7 dni) i InBody (>6 tygodni)
   - v81: obwód pasa — pole w Dzienniku i zakładka na karcie wagi

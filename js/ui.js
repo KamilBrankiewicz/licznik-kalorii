@@ -769,7 +769,22 @@ const UI = (() => {
     };
   }
 
-  const NUDGES = [backfillNudge, weeklyNudge, waistNudge, inbodyNudge]; // kolejność = priorytet, pokazujemy pierwszą niepustą
+  // Korekta celu kcal: tylko propozycja, cel zmienia się po kliknięciu
+  function goalNudge(settings) {
+    const a = goalAdvice(settings);
+    if (!a || !a.suggested) return null;
+    return {
+      kind: 'goal',
+      snoozeDays: 7,
+      text: goalAdviceText(a, settings),
+      actions: [
+        { label: `Ustaw ${a.suggested}`, run: () => applyKcalGoal(a.suggested) },
+        { label: 'Zobacz', run: () => { switchView('historia'); document.querySelector('.weight-trend').scrollIntoView({ block: 'center' }); } }
+      ]
+    };
+  }
+
+  const NUDGES = [backfillNudge, weeklyNudge, goalNudge, waistNudge, inbodyNudge]; // kolejność = priorytet, pokazujemy pierwszą niepustą
 
   function renderNudge(settings) {
     const slot = document.getElementById('nudgeSlot');
@@ -1048,54 +1063,214 @@ const UI = (() => {
     });
   }
 
-  // Tempo zmiany wagi i realne zapotrzebowanie z ostatnich 28 dni (bez AI). Krótsze okno myli:
-  // na prawdziwych danych 14 dni dawało tempo dwa razy wyższe niż 28.
+  // Tempo liczymy z 28 dni (krótsze okno myli: 14 dni dawało tempo dwa razy wyższe), a zapotrzebowanie
+  // z najdłuższego okna z kompletnym logowaniem, do 56 dni — kilka dni wody przesuwało wynik z 28 dni o ~200 kcal.
   const TREND_DAYS = 28;
   const TREND_MIN_POINTS = 8;
   const TREND_MIN_FULL_DAYS = 14;
+  const NEEDS_WINDOWS = [56, 42, TREND_DAYS];
+  const NEEDS_MIN_FULL_SHARE = 0.75; // okno dłuższe niż 28 dni tylko przy ≥75% pełnych dni
+  const NEEDS_MIN_MARGIN = 100; // błędu logowania i przelicznika 7700 kcal/kg nie widać w rozrzucie danych
+  const KCAL_PER_KG = 7700;
 
-  function weightTrendStats() {
+  // Błąd standardowy nachylenia trendu (kg/dzień), z poprawką na to, że woda trzyma się kilka dni
+  function slopeError(pts, slope) {
+    const x = pts.map((p) => Storage.daysBetween(pts[0].data, p.data));
+    const y = pts.map((p) => Number(p.kg));
+    const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+    const mx = mean(x);
+    const my = mean(y);
+    const r = y.map((v, i) => v - my - slope * (x[i] - mx));
+    const ss = r.reduce((s, v) => s + v * v, 0);
+    if (!ss) return 0;
+    const rho = Math.min(0.9, Math.max(0, r.slice(1).reduce((s, v, i) => s + v * r[i], 0) / ss));
+    return Math.sqrt(ss / (pts.length - 2) / x.reduce((s, v) => s + (v - mx) ** 2, 0) * (1 + rho) / (1 - rho));
+  }
+
+  function trendWindow(days, settings) {
     const today = toDateStr(new Date());
-    const from = shiftDateStr(today, -(TREND_DAYS - 1));
     const pts = Storage.getWeightHistory()
-      .filter((w) => w.date >= from && w.date <= today && Number(w.kg) > 0)
+      .filter((w) => w.date >= shiftDateStr(today, -(days - 1)) && w.date <= today && Number(w.kg) > 0)
       .map((w) => ({ data: w.date, kg: w.kg }));
     const balance = pts.length >= TREND_MIN_POINTS ? buildWeightBalance(pts) : null;
     if (!balance) return null;
-    // spożycie z tych samych dni, z których jest trend wagi
-    const settings = Storage.getSettings();
-    const full = dateRangeEnding(pts[pts.length - 1].data, balance.okresPomiaruDni + 1)
+    // spożycie z tych samych dni, z których jest trend wagi; poranne ważenie nie obejmuje jeszcze
+    // jedzenia z tego dnia, więc ostatni dzień odpada
+    const range = dateRangeEnding(shiftDateStr(pts[pts.length - 1].data, -1), balance.okresPomiaruDni);
+    const kcal = range
       .map((date) => ({ date, summary: Storage.getDailySummary(date) }))
-      .filter((d) => isJudgedDay(d.date, settings, d.summary));
+      .filter((d) => isJudgedDay(d.date, settings, d.summary))
+      .map((d) => d.summary.kcal);
+    return { pts, slope: balance.slopeKgPerDay, span: range.length, kcal };
+  }
+
+  function weightTrendStats() {
+    const settings = Storage.getSettings();
+    const recent = trendWindow(TREND_DAYS, settings);
+    if (!recent) return null;
+    const stats = {
+      lastDate: recent.pts[recent.pts.length - 1].data,
+      level: rollingWeekAvg(recent.pts.map((p) => ({ date: p.data, kg: p.kg })), 'kg').pop().kg,
+      kgPerWeek: recent.slope * 7,
+      paceMargin: 2 * slopeError(recent.pts, recent.slope) * 7,
+      surplus: recent.slope * KCAL_PER_KG,
+      fullDays: recent.kcal.length,
+      needs: null
+    };
+    const w = NEEDS_WINDOWS.map((days) => (days === TREND_DAYS ? recent : trendWindow(days, settings)))
+      .find((t) => t && t.kcal.length >= Math.max(TREND_MIN_FULL_DAYS, t === recent ? 0 : t.span * NEEDS_MIN_FULL_SHARE));
+    if (!w) return stats;
+    const n = w.kcal.length;
+    const intake = w.kcal.reduce((s, v) => s + v, 0) / n;
+    const variance = w.kcal.reduce((s, v) => s + (v - intake) ** 2, 0) / (n - 1);
+    const intakeError = Math.sqrt(variance * (1 / n - 1 / w.span)); // niepewność tylko z brakujących dni
+    const mid = intake - w.slope * KCAL_PER_KG;
+    const margin = Math.max(NEEDS_MIN_MARGIN, 2 * Math.hypot(slopeError(w.pts, w.slope) * KCAL_PER_KG, intakeError));
+    stats.needs = { mid, low: mid - margin, high: mid + margin, intake, fullDays: n, span: w.span };
+    return stats;
+  }
+
+  // ── Plan: tempo docelowe, prognoza i korekta celu kcal ──
+
+  const FORECAST_DAYS = 28;
+  const FORECAST_MAX_DAYS = 365;
+  const GOAL_REVIEW_DAYS = 14; // tyle trzeba odczekać po zmianie celu kcal
+  const GOAL_MAX_STEP = 150;
+  const GOAL_MIN_KCAL = 1500; // niżej aplikacja sama nie proponuje
+
+  const roundTo50 = (v) => Math.round(v / 50) * 50;
+
+  function plannedPace(settings) {
+    return (Number(settings.targetPace) || 0) * ({ cut: -1, maintain: 0, bulk: 1 }[settings.goalMode] ?? -1);
+  }
+
+  function paceText(v) {
+    const n = Number(v.toFixed(2));
+    return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)} kg/tydz.`;
+  }
+
+  // Data ostatniej zmiany celu kcal. Pierwszy wpis historii to stan początkowy, nie zmiana.
+  function lastKcalGoalChange(settings) {
+    const h = Array.isArray(settings.goalHistory) ? settings.goalHistory : [];
+    for (let i = h.length - 1; i > 0; i--) if (h[i].kcalGoal !== h[i - 1].kcalGoal) return h[i].date;
+    return null;
+  }
+
+  // Czy cel kcal pasuje do planowanego tempa. Porównujemy cel z zapotrzebowaniem, a nie samo tempo
+  // z planem: gdy ktoś je inaczej niż cel, odchyłka tempa nic nie mówi o tym, czy cel jest dobry.
+  // → { suggested } | { reviewOn } | { ok: true } | null (za mało danych)
+  function goalAdvice(settings, t = weightTrendStats()) {
+    const goal = Number(settings.kcalGoal) || 0;
+    if (!t || !t.needs || !goal) return null;
+    const pace = plannedPace(settings);
+    const extra = pace / 7 * KCAL_PER_KG;
+    const { low, mid, high } = t.needs;
+    if (goal >= low + extra && goal <= high + extra) return { ok: true };
+    const diff = mid + extra - goal;
+    // Cel po złej stronie zapotrzebowania (np. po zmianie trybu z masy na redukcję) to nie korekta,
+    // tylko pomyłka — wtedy od razu pełna zmiana. Inaczej małe kroki i 2 tygodnie przerwy.
+    const wrongSide = (pace > 0 && goal < low) || (pace < 0 && goal > high);
+    if (!wrongSide) {
+      const changed = lastKcalGoalChange(settings);
+      const reviewOn = changed && shiftDateStr(changed, GOAL_REVIEW_DAYS);
+      if (reviewOn && reviewOn > toDateStr(new Date())) return { reviewOn };
+    }
+    const step = roundTo50(wrongSide ? diff : Math.max(-GOAL_MAX_STEP, Math.min(GOAL_MAX_STEP, diff)));
+    const suggested = diff < 0 ? Math.max(Math.min(goal, GOAL_MIN_KCAL), goal + step) : goal + step;
+    return suggested === goal ? { ok: true } : { suggested };
+  }
+
+  function goalAdviceText(a, settings) {
+    const plan = plannedPace(settings) ? `planu ${paceText(plannedPace(settings))}` : 'utrzymania wagi';
+    if (a.suggested) return `Do ${plan} lepiej pasuje cel ${a.suggested} kcal (teraz ${settings.kcalGoal})`;
+    if (a.reviewOn) return `Cel kcal zmieniony niedawno, ocena od ${fullDatePl(a.reviewOn)}`;
+    return `Cel ${settings.kcalGoal} kcal pasuje do ${plan}`;
+  }
+
+  // Zmiana kcal idzie w węglowodany, żeby makro nadal sumowało się do celu
+  function applyKcalGoal(kcalGoal) {
+    const prev = Storage.getSettings();
+    const carbsGoal = Number(prev.carbsGoal) > 0
+      ? Math.max(0, Math.round((Number(prev.carbsGoal) + (kcalGoal - prev.kcalGoal) / 4) / 5) * 5) : prev.carbsGoal;
+    const save = (goals) => {
+      const before = Storage.getSettings();
+      const next = { ...before, ...goals, updatedAt: new Date().toISOString() };
+      next.goalHistory = nextGoalHistory(before, next);
+      Storage.saveSettings(next);
+      pushSettingsToCloud(before, next);
+      renderSettings();
+      renderDiary();
+      renderNudge(next);
+      renderWeightStats();
+    };
+    save({ kcalGoal, carbsGoal });
+    showUndoToast(`Cel ${kcalGoal} kcal, węgle ${carbsGoal} g`, () => save({ kcalGoal: prev.kcalGoal, carbsGoal: prev.carbsGoal }));
+  }
+
+  // Waga za 4 tygodnie przy tempie z ostatnich 28 dni: środek i widełki
+  function weightForecast(t) {
+    const weeks = FORECAST_DAYS / 7;
+    const at = (pace) => t.level + pace * weeks;
     return {
-      kgPerWeek: balance.slopeKgPerDay * 7,
-      surplus: balance.slopeKgPerDay * 7700,
-      intake: full.length >= TREND_MIN_FULL_DAYS ? full.reduce((s, d) => s + d.summary.kcal, 0) / full.length : null,
-      fullDays: full.length
+      from: { date: t.lastDate, kg: t.level },
+      date: shiftDateStr(t.lastDate, FORECAST_DAYS),
+      low: at(t.kgPerWeek - t.paceMargin), mid: at(t.kgPerWeek), high: at(t.kgPerWeek + t.paceMargin)
     };
   }
 
-  function weightTrendHtml() {
-    const t = weightTrendStats();
+  // Wiersz „kiedy waga docelowa" — przedział dat z niepewności tempa, obok data wg planu
+  function goalWeightHtml(t, settings, row) {
+    const target = Number(settings.goalWeight);
+    if (!target) return '';
+    const plan = plannedPace(settings);
+    const diff = target - t.level;
+    const reached = plan > 0 ? diff <= 0.1 : plan < 0 ? diff >= -0.1 : Math.abs(diff) <= 0.5;
+    const label = `Waga ${target} kg`;
+    if (reached) return row(label, 'osiągnięta ✓');
+    const dir = Math.sign(diff);
+    // liczba dni do celu przy danym tempie w stronę celu; null = nigdy albo za ponad rok
+    const daysAt = (pace) => {
+      const days = pace > 0 ? Math.ceil(Math.abs(diff) / pace * 7) : Infinity;
+      return days <= FORECAST_MAX_DAYS ? days : null;
+    };
+    const dateAt = (days) => new Date(shiftDateStr(t.lastDate, days) + 'T00:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+    const toward = dir * t.kgPerWeek;
+    const fast = daysAt(toward + t.paceMargin);
+    const slow = daysAt(toward - t.paceMargin);
+    const value = Number(toward.toFixed(2)) <= 0 ? 'nie przy obecnym tempie'
+      : fast == null ? 'za ponad rok'
+        : slow == null ? `najwcześniej ${dateAt(fast)}`
+          : fast === slow ? `ok. ${dateAt(fast)}` : `${dateAt(fast)} – ${dateAt(slow)}`;
+    const planned = daysAt(dir * plan);
+    return row(label, value) + (planned == null ? '' : row('Wg planu', `${dateAt(planned)} (${paceText(plan)})`));
+  }
+
+  function weightTrendHtml(t, settings) {
     if (!t) return `<div class="hint review-hint">Tempo i zapotrzebowanie pojawią się przy min. ${TREND_MIN_POINTS} pomiarach z ostatnich ${TREND_DAYS} dni, rozpiętych na ≥${BALANCE_MIN_SPAN_DAYS} dni.</div>`;
-    const round50 = (v) => Math.round(v / 50) * 50;
-    const pace = Number(t.kgPerWeek.toFixed(2));
-    const surplus = round50(t.surplus);
+    const surplus = roundTo50(t.surplus);
     const balanceText = surplus === 0 ? 'bliski zera' : `${surplus > 0 ? 'nadwyżka' : 'deficyt'} ok. ${Math.abs(surplus)} kcal/dzień`;
+    const n = t.needs;
+    const f = weightForecast(t);
+    const advice = goalAdvice(settings, t);
     const row = (label, value) => `<div class="review-row"><span class="review-label">${label}</span><span class="review-value">${value}</span></div>`;
     return `<div class="weight-trend">
-      ${row('Tempo', `${pace > 0 ? '+' : pace < 0 ? '−' : ''}${Math.abs(pace).toFixed(2)} kg/tydz.`)}
+      ${row('Tempo', paceText(t.kgPerWeek))}
       ${row('Bilans', balanceText)}
-      ${row('Zapotrzebowanie', t.intake == null
-        ? `za mało pełnych dni (${t.fullDays}/${TREND_MIN_FULL_DAYS})`
-        : `<strong>ok. ${round50(t.intake - t.surplus)} kcal/dzień</strong>`)}
-      <div class="hint review-hint">Szacunek z ostatnich ${TREND_DAYS} dni${t.intake == null ? '' : `: śr. spożycie ${Math.round(t.intake)} kcal (${t.fullDays} pełnych dni) skorygowane o zmianę wagi`}.</div>
+      ${row('Zapotrzebowanie', n
+        ? `<strong>${roundTo50(n.low)}–${roundTo50(n.high)} kcal/dzień</strong>`
+        : `za mało pełnych dni (${t.fullDays}/${TREND_MIN_FULL_DAYS})`)}
+      ${row('Za 4 tygodnie', f.low.toFixed(1) === f.high.toFixed(1) ? `ok. ${f.mid.toFixed(1)} kg` : `${f.low.toFixed(1)}–${f.high.toFixed(1)} kg`)}
+      ${goalWeightHtml(t, settings, row)}
+      ${advice ? `<div class="goal-advice"><span>${goalAdviceText(advice, settings)}</span>${advice.suggested ? `<button type="button" class="nudge-btn" id="applyGoalBtn">Ustaw ${advice.suggested}</button>` : ''}</div>` : ''}
+      <div class="hint review-hint">Tempo, bilans i prognoza z ostatnich ${TREND_DAYS} dni.${n
+        ? ` Zapotrzebowanie z ${n.span} dni, najpewniej ok. ${roundTo50(n.mid)} kcal: śr. spożycie ${Math.round(n.intake)} kcal (${n.fullDays} pełnych dni) skorygowane o zmianę wagi.`
+        : ''}</div>
     </div>`;
   }
 
   // points = waga domowa (linia średniej + kropki), inbody = osobna seria. Kilogramy z obu urządzeń
   // są porównywalne, więc dla 'kg' InBody wchodzi do wspólnej linii; SMM i PBF mają własną linię.
-  function buildWeightChart(allPoints, allInbody, key, unit, pad) {
+  function buildWeightChart(allPoints, allInbody, key, unit, pad, forecast) {
     const inbody = allInbody.filter((p) => p[key] != null);
     let points = allPoints.filter((p) => p[key] != null);
     if (key === 'kg') {
@@ -1104,6 +1279,8 @@ const UI = (() => {
     }
     const every = [...points, ...inbody];
     if (every.length === 0) return null;
+    // prognoza tylko poszerza skalę, nie wchodzi do statystyk
+    if (forecast) every.push({ date: forecast.date, kg: forecast.low }, { date: forecast.date, kg: forecast.high });
     const allVals = every.map((p) => Number(p[key]));
     const yMin = Math.min(...allVals) - pad, yMax = Math.max(...allVals) + pad;
 
@@ -1137,6 +1314,8 @@ const UI = (() => {
     }
     return {
       svg: `<svg class="weight-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+        ${forecast ? `<polygon points="${[forecast.from, { date: forecast.date, kg: forecast.low }, { date: forecast.date, kg: forecast.high }].map((p) => xy(p).join(',')).join(' ')}" fill="var(--accent)" fill-opacity="0.15"/>
+        ${line([forecast.from, { date: forecast.date, kg: forecast.mid }], 'stroke="var(--accent)" stroke-dasharray="4 4"')}` : ''}
         ${dots(points, 'stroke="var(--text-muted)" stroke-opacity="0.55" stroke-width="4"')}
         ${line(averages, 'stroke="var(--accent)"')}
         ${key === 'kg' ? '' : line(inbody, 'stroke="var(--warning)" stroke-dasharray="4 4"')}
@@ -1284,10 +1463,14 @@ const UI = (() => {
     const hasBody = [...points, ...inbody].some((p) => p.smm || p.bf || p.waist);
     const configs = { kg: { unit: 'kg', pad: 0.5 }, smm: { unit: 'kg', pad: 0.3 }, bf: { unit: '%', pad: 0.5 }, fat: { unit: 'kg', pad: 0.3 }, waist: { unit: 'cm', pad: 1 } };
     const labels = { kg: 'Waga', smm: 'SMM', bf: 'PBF', fat: 'Tłuszcz kg', waist: 'Pas' };
-    let chart = buildWeightChart(points, inbody, weightChartMetric, configs[weightChartMetric].unit, configs[weightChartMetric].pad);
+    const settings = Storage.getSettings();
+    const trend = weightTrendStats();
+    const forecast = trend && weightForecast(trend);
+    const build = (key) => buildWeightChart(points, inbody, key, configs[key].unit, configs[key].pad, key === 'kg' ? forecast : null);
+    let chart = build(weightChartMetric);
     if (!chart && weightChartMetric !== 'kg') {
       weightChartMetric = 'kg';
-      chart = buildWeightChart(points, inbody, 'kg', configs.kg.unit, configs.kg.pad);
+      chart = build('kg');
     }
     const metric = weightChartMetric;
 
@@ -1300,15 +1483,17 @@ const UI = (() => {
         ${tabs({ 90: WEIGHT_RANGES[90].tab, 365: WEIGHT_RANGES[365].tab, all: WEIGHT_RANGES.all.tab }, 'wrange', weightChartRange)}
         ${hasBody ? tabs(labels, 'wmetric', metric) : ''}
         ${chart ? `${chart.svg}
-        <div class="hint">Linia: średnia 7-dniowa, kropki: pomiary${chart.inbody.length ? ', <span class="inbody-mark">●</span> InBody' : ''}</div>
+        <div class="hint">Linia: średnia 7-dniowa, kropki: pomiary${chart.inbody.length ? ', <span class="inbody-mark">●</span> InBody' : ''}${metric === 'kg' && forecast ? ', przerywana: prognoza na 4 tygodnie' : ''}</div>
         ${chart.stats ? `<div class="week-stats weight-stats-row">${chart.stats}</div>` : ''}
         ${inbodySummaryHtml(chart.inbody, metric, configs[metric].unit, labels[metric])}` : '<div class="hint">Brak pomiarów w tym zakresie.</div>'}
-        ${metric === 'kg' ? weightTrendHtml() : ''}
+        ${metric === 'kg' ? weightTrendHtml(trend, settings) : ''}
         ${metric === 'waist' ? '<div class="hint review-hint">Mierz rano, na czczo, na wysokości pępka. Różnica do ok. 1 cm to zwykle błąd pomiaru.</div>' : ''}
         ${inbodyManageHtml(manageOpen === true)}
       </div>
     `;
 
+    const applyGoalBtn = document.getElementById('applyGoalBtn');
+    if (applyGoalBtn) applyGoalBtn.addEventListener('click', () => applyKcalGoal(goalAdvice(settings, trend).suggested));
     const isOpen = () => container.querySelector('.inbody-manage').open;
     container.querySelectorAll('[data-wmetric]').forEach((btn) => {
       btn.addEventListener('click', () => { weightChartMetric = btn.dataset.wmetric; renderWeightStats(isOpen()); });
@@ -1614,6 +1799,7 @@ const UI = (() => {
       b.classList.toggle('active', b.dataset.goalMode === mode);
     });
     document.getElementById('goalModeHint').textContent = GOAL_MODE_HINTS[mode] || '';
+    document.getElementById('targetPaceGroup').hidden = mode === 'maintain'; // utrzymanie = tempo 0
   }
 
   // Zapis od razu po kliknięciu (jak motyw) — pozostałe pola formularza zostają nietknięte
@@ -1636,6 +1822,8 @@ const UI = (() => {
     document.getElementById('settingCarbsGoal').value = s.carbsGoal;
     document.getElementById('settingFatGoal').value = s.fatGoal;
     document.getElementById('settingFiberGoal').value = s.fiberGoal;
+    document.getElementById('settingTargetPace').value = s.targetPace;
+    document.getElementById('settingGoalWeight').value = s.goalWeight || '';
     document.getElementById('settingApiKey').value = s.geminiApiKey;
     document.getElementById('settingHealthProfile').value = s.healthProfile || '';
     document.getElementById('firebaseConfigInput').value = s.firebaseConfig || '';
@@ -1930,8 +2118,18 @@ const UI = (() => {
 
   function saveSettingsFromForm() {
     const prevSettings = Storage.getSettings();
+    const targetPace = Number(document.getElementById('settingTargetPace').value) || 0;
+    const goalWeight = Number(document.getElementById('settingGoalWeight').value) || 0;
+    const problem = targetPace < 0 || targetPace > 1 ? 'Tempo musi być od 0 do 1 kg na tydzień.'
+      : goalWeight && (goalWeight < 30 || goalWeight > 250) ? 'Waga docelowa musi być od 30 do 250 kg.' : '';
+    if (problem) {
+      document.getElementById('settingsToast').textContent = `Nie zapisano. ${problem}`;
+      return;
+    }
     const settings = {
       ...prevSettings,
+      targetPace,
+      goalWeight,
       kcalGoal: Number(document.getElementById('settingKcalGoal').value) || 0,
       proteinGoal: Number(document.getElementById('settingProteinGoal').value) || 0,
       carbsGoal: Number(document.getElementById('settingCarbsGoal').value) || 0,
