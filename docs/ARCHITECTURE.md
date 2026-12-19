@@ -63,7 +63,7 @@ index.html  →  app.js  →  ui.js  →  storage.js  →  localStorage
 | `adhocQuickItems` | `AdhocQuickItem[]` | szybkie chipy leków doraźnych (nazwy ostatnio użyte), z nagrobkami |
 | `geminiUsage` | `{ month, calls, usd }` | licznik zapytań i kosztu Gemini w bieżącym miesiącu — per-urządzenie, poza syncem i eksportem |
 | `themePreference`, `historyMetricPreference` | string | preferencje per-urządzenie, poza syncem |
-| `nudgeDismissed` | `{ [rodzaj]: YYYY-MM-DD }` | ukryte do jutra podpowiedzi w Dzienniku — per-urządzenie, poza syncem i eksportem |
+| `nudgeDismissed` | `{ [rodzaj]: YYYY-MM-DD }` | data ukrycia podpowiedzi w Dzienniku (do jutra; InBody na 7 dni) — per-urządzenie, poza syncem i eksportem |
 | `seenSharedRecipeIds`, `seenSharedSupplementIds` | `string[]` | lokalny guard przed podwójnym importem ze skrzynki partnera (sekcja 7) |
 | `sessionStorage.supplementsUnlocked` | `'1'` | odblokowanie ukrytego modułu suplementów — do zamknięcia karty |
 

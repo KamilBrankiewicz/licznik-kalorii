@@ -159,6 +159,7 @@ const UI = (() => {
     });
     const fabAdd = document.getElementById('fabAdd');
     if (fabAdd) fabAdd.hidden = viewName === 'suplementy';
+    if (viewName === 'dziennik') renderNudge(Storage.getSettings()); // np. po dodaniu InBody w Historii
     if (viewName === 'historia') renderHistory();
     if (viewName === 'ustawienia') renderSettings();
     if (viewName === 'przepisy') Recipes.renderRecipeList();
@@ -473,6 +474,7 @@ const UI = (() => {
     }
     Storage.setWaist(currentDate, cm);
     pushMetaToCloud('waist');
+    renderNudge(Storage.getSettings());
     showToast(cm == null ? 'Usunięto obwód pasa' : 'Zapisano obwód pasa');
   }
 
@@ -728,7 +730,44 @@ const UI = (() => {
     return { kind: 'backfill', text: 'Uzupełnisz z pamięci niepełne dni?', actions: missing.map(dayAction) };
   }
 
-  const NUDGES = [backfillNudge, weeklyNudge]; // kolejność = priorytet, pokazujemy pierwszą niepustą
+  const WAIST_REMIND_DAYS = 7;
+  const INBODY_REMIND_DAYS = 42;
+
+  // Przypomnienia o pomiarach — tylko gdy jest już jakiś wcześniejszy pomiar danego rodzaju
+  function waistNudge(settings, today) {
+    const last = Storage.getWaistHistory().pop();
+    const days = last ? Storage.daysBetween(last.date, today) : 0;
+    if (days <= WAIST_REMIND_DAYS) return null;
+    // liczą się tylko pomiary poranne, więc po południu nie zachęcamy do mierzenia od razu
+    if (new Date().getHours() >= 12) return { kind: 'waist', text: `Ostatni pomiar pasa: ${days} dni temu. Zmierz jutro rano, na czczo.`, actions: [] };
+    return {
+      kind: 'waist',
+      text: `Ostatni pomiar pasa: ${days} dni temu. Zmierz dziś na czczo.`,
+      actions: [{ label: 'Wpisz', run: () => {
+        if (document.getElementById('bodyCompPanel').hidden) toggleBodyComp();
+        document.getElementById('waistInput').focus();
+      } }]
+    };
+  }
+
+  function inbodyNudge(settings, today) {
+    const last = Storage.getInbodyHistory().pop();
+    const days = last ? Storage.daysBetween(last.date, today) : 0;
+    if (days <= INBODY_REMIND_DAYS) return null;
+    const weeks = Math.floor(days / 7);
+    return {
+      kind: 'inbody',
+      snoozeDays: 7, // wymaga wizyty na siłowni — codzienne przypominanie tylko by męczyło
+      text: `Ostatnie InBody: ${weeks} ${pluralPl(weeks, 'tydzień', 'tygodnie', 'tygodni')} temu. Czas na kolejny pomiar.`,
+      actions: [{ label: 'Dodaj', run: () => {
+        switchView('historia');
+        renderWeightStats(true);
+        document.querySelector('.inbody-manage').scrollIntoView({ block: 'start' });
+      } }]
+    };
+  }
+
+  const NUDGES = [backfillNudge, weeklyNudge, waistNudge, inbodyNudge]; // kolejność = priorytet, pokazujemy pierwszą niepustą
 
   function renderNudge(settings) {
     const slot = document.getElementById('nudgeSlot');
@@ -738,7 +777,8 @@ const UI = (() => {
     if (currentDate === today) {
       for (const fn of NUDGES) {
         const n = fn(settings, today);
-        if (n && dismissed[n.kind] !== today) { nudge = n; break; }
+        const hiddenOn = n && dismissed[n.kind];
+        if (n && !(hiddenOn && Storage.daysBetween(hiddenOn, today) < (n.snoozeDays || 1))) { nudge = n; break; }
       }
     }
     if (!nudge) {
@@ -748,7 +788,7 @@ const UI = (() => {
     const buttons = nudge.actions.map((a, i) => `<button type="button" class="nudge-btn" data-i="${i}">${a.label}</button>`).join('');
     slot.innerHTML = `<div class="nudge">
       <div class="nudge-body"><span class="nudge-text">${nudge.text}</span><span class="nudge-actions">${buttons}</span></div>
-      <button type="button" class="nudge-close" aria-label="Ukryj do jutra">×</button>
+      <button type="button" class="nudge-close" aria-label="${nudge.snoozeDays ? `Ukryj na ${nudge.snoozeDays} dni` : 'Ukryj do jutra'}">×</button>
     </div>`;
     slot.querySelectorAll('.nudge-btn').forEach((btn) => btn.addEventListener('click', () => nudge.actions[btn.dataset.i].run()));
     slot.querySelector('.nudge-close').addEventListener('click', () => {

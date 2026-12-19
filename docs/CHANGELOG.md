@@ -15,6 +15,12 @@ Format wpisu — nowe na górze:
 
 ---
 
+## [w toku] 2026-12-19 — Przypomnienia o pasie i InBody (v82)
+**Co:** pasek podpowiedzi w Dzienniku przypomina o pomiarze pasa po ponad 7 dniach i o InBody po ponad 6 tygodniach od ostatniego.
+**Dlaczego:** rzadkie pomiary łatwo przeoczyć, a trend wymaga regularności.
+**Pliki:** `js/ui.js`, `index.html`, `sw.js`.
+**Uwagi:** najniższy priorytet w `NUDGES` (po uzupełnianiu dni i podsumowaniu tygodnia). Pas po 12:00 proponuje jutrzejszy poranek. × ukrywa pas do jutra, InBody na 7 dni (`snoozeDays`). Bez wcześniejszego pomiaru nie przypomina. To podpowiedź po otwarciu aplikacji, nie powiadomienie systemowe (wymagałoby serwera push).
+
 ## [w toku] 2026-12-19 — Obwód pasa (v81)
 **Co:** pole „Pas” w Dzienniku (po rozwinięciu wagi) i zakładka „Pas” na karcie wagi; pomiary trafiają też do analizy diety i raportu.
 **Dlaczego:** niezależny od obu wag wskaźnik zmiany tkanki tłuszczowej.
