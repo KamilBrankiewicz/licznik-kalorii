@@ -427,9 +427,19 @@ html, body {
   border-color: var(--accent);
 }
 
-.weight-stats-row {
+.week-stats.weight-stats-row {
   grid-template-columns: repeat(4, 1fr);
 }
+
+.weight-trend { margin-top: 12px; }
+.inbody-mark { color: var(--warning); }
+.inbody-manage { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+.inbody-manage summary { cursor: pointer; font-size: 13px; color: var(--text-muted); }
+.inbody-manage .form-row-2, .inbody-manage #inbodyPhotoBtn { margin-top: 10px; }
+.inbody-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--border); }
+.inbody-row:first-of-type { margin-top: 10px; }
+.weight-trend .review-row { grid-template-columns: auto 1fr; }
+.weight-trend .review-value { justify-content: flex-end; text-align: right; }
 
 /* Lista wpisów */
 .entries-list {

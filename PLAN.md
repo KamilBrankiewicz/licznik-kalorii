@@ -77,6 +77,10 @@
   - v73: „Tłuszcz na dawkę (g)” w suplemencie — odhaczone dawki olejów doliczają się do tłuszczu i kcal dnia
   - v74: skaner kodu kreskowego z kreatora przepisu wyświetla się nad modalem przepisu (wcześniej był pod spodem)
   - v75: w kreatorze przepisu przycisk „📦 Zdjęcie składnika” (od v76, wcześniej „Opakowanie”) — zdjęcie opakowania lub samego produktu (bez tabeli /100g), Gemini rozpoznaje produkt i szuka jego wartości odżywczych (Google Search)
+  - v81: obwód pasa — pole w Dzienniku i zakładka na karcie wagi
+  - v81: osobna historia InBody na karcie wagi (zakresy 90 dni/rok/wszystko, odczyt wydruku ze zdjęcia)
+  - v80: karta wagi ze średnią 7-dniową, tempem i szacowanym zapotrzebowaniem kcal z 28 dni
+  - 2026-12-19: skrypt `tools/push_waga.py` — import wagi/SMM/PBF z Xiaomi S400 przez WSL do `meta/weights` (konfiguracja konta i harmonogram po stronie użytkownika)
 
 **Pozostało (świadomie odłożone):**
 - Wielojęzyczność — raczej bez sensu przy aplikacji dla jednego użytkownika

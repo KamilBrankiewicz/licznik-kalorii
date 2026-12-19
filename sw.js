@@ -1,4 +1,4 @@
-const CACHE_NAME = 'licznik-kalorii-v79';
+const CACHE_NAME = 'licznik-kalorii-v81';
 const APP_SHELL = [
   './',
   './index.html',

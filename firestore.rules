@@ -10,6 +10,12 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
+    // Import z wagi Xiaomi (tools/push_waga.py) — osobne konto, dostęp wyłącznie do dokumentu wagi.
+    // Prawdziwe UID-y wpisuje się tylko w konsoli, nie w repo.
+    match /users/UID_WLASCICIELA/meta/weights {
+      allow get, create, update: if request.auth != null && request.auth.uid == 'UID_KONTA_WAGI';
+    }
+
     // Skrzynki odbiorcze udostępniania partnerowi — jednorazowe, usuwane po imporcie
     match /sharedRecipes/{recipientUid}/inbox/{itemId} {
       allow create: if request.auth != null && request.auth.uid == request.resource.data.sharedBy;

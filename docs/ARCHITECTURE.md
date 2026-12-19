@@ -48,7 +48,9 @@ index.html  →  app.js  →  ui.js  →  storage.js  →  localStorage
 |---|---|---|
 | `entries_YYYY-MM-DD` | `Entry[]` | wpisy jednego dnia, wraz z nagrobkami |
 | `settings` | `Settings` | cele makro, klucz Gemini, profil zdrowotny, UID partnera, config Firebase |
-| `weights` | `{ [date]: WeightRec }` | pomiary wagi ciała |
+| `weights` | `{ [date]: WeightRec }` | pomiary wagi ciała (waga domowa) |
+| `inbody` | `{ [date]: { kg, smm?, bf?, updatedAt } }` | pomiary z analizatora InBody, z nagrobkami; osobno, bo SMM/PBF nieporównywalne z wagą domową |
+| `waist` | `{ [date]: { cm, updatedAt } }` | obwód pasa, pomiar poranny, z nagrobkami |
 | `favoriteProducts` | `Product[]` | przypięte produkty, z nagrobkami |
 | `recipes` | `Recipe[]` | przepisy z listą składników, z nagrobkami |
 | `analysisGoals` | `Goal[]` | cele analizy dnia (własne system prompty), z nagrobkami; w Firestore dokument `meta/goals` |
@@ -141,6 +143,8 @@ makro, dodaj go do `DEFAULT_SETTINGS`, a nie tylko do formularza.**
 users/{uid}/days/{YYYY-MM-DD}   → { entries: Entry[] }
 users/{uid}/meta/settings       → Settings bez firebaseConfig
 users/{uid}/meta/weights        → { map: {...} }
+users/{uid}/meta/inbody         → { map: {...} }
+users/{uid}/meta/waist          → { map: {...} }
 users/{uid}/meta/favorites      → { list: [...] }
 users/{uid}/meta/recipes        → { list: [...] }
 users/{uid}/meta/goals          → { list: [...] }        // localStorage: analysisGoals
@@ -206,6 +210,9 @@ Algorytm (`syncWithCloud` w `ui.js`):
 (`isJudgedDay`/`isLoggedDay` w `ui.js`, cel z `goalsOnDate` = `settings.goalHistory`). Tylko takie dni
 wchodzą do średnich, „dni w celu”, średniej 7-dniowej, bilansu z wagi i progów analizy AI; dzień w toku
 i niepełne są przygaszone i trafiają do AI z flagą `dzien_w_toku`/`niepelny`. Seria używa tego samego progu.
+
+**Karta wagi (Historia):** tempo i zapotrzebowanie liczy `weightTrendStats` z ostatnich 28 dni przez
+`buildWeightBalance` (regresja, wspólna z analizą AI); zapotrzebowanie = śr. kcal dni pełnych − nachylenie × 7700.
 
 **Ustawienia** nie są listą rekordów, więc mają osobną regułę (`syncSettings`): wygrywa nowszy
 `updatedAt`; gdy lokalnie go brak (dane sprzed v64), wygrywa chmura jak dawniej.
@@ -318,6 +325,10 @@ dalej żyje wg normalnych zasad tej kolekcji; suplement dodatkowo dostaje świe�
 `active: true` i `anchorDate` dnia importu — harmonogram i zapas partner ustawia sam).
 Ochronę przed podwójnym importem (gdyby usunięcie ze skrzynki się nie powiodło) daje czysto
 lokalny, niesynchronizowany `seenSharedRecipeIds`/`seenSharedSupplementIds` w `storage.js`.
+**Drugi zapisujący do `meta/weights`:** `tools/push_waga.py` (poza PWA, WSL) dopisuje pomiary z wagi
+Xiaomi z `updatedAt` = czas ważenia. Format rekordu `{ kg, smm?, bf?, updatedAt }` i merge po
+`updatedAt` to kontrakt z tym skryptem — zmieniając model wagi, zmień też skrypt.
+
 Reguły bezpieczeństwa Firestore dla tych kolekcji trzeba dopisać ręcznie w konsoli Firebase
 (kopia referencyjna całości: `firestore.rules` w katalogu głównym repo):
 ```

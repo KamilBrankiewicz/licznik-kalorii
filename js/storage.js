@@ -2,6 +2,8 @@ const Storage = (() => {
   const SETTINGS_KEY = 'settings';
   const ENTRY_PREFIX = 'entries_';
   const WEIGHTS_KEY = 'weights';
+  const INBODY_KEY = 'inbody';
+  const WAIST_KEY = 'waist';
   const FAVORITES_KEY = 'favoriteProducts';
   const RECIPES_KEY = 'recipes';
   const GOALS_KEY = 'analysisGoals';
@@ -244,6 +246,63 @@ const Storage = (() => {
   }
 
   const mergeWeights = mergeMaps;
+
+  // Pomiary z analizatora InBody: mapa { "YYYY-MM-DD": { kg, smm?, bf?, updatedAt } } z nagrobkami.
+  // Osobno od `weights`, bo skład ciała z dwóch urządzeń nie jest porównywalny, a tego samego dnia
+  // mogą istnieć oba pomiary (i wagę domową dopisuje tools/push_waga.py).
+  function getRawInbody() {
+    const raw = localStorage.getItem(INBODY_KEY);
+    return raw ? JSON.parse(raw) : {};
+  }
+
+  function saveInbody(map) {
+    setJSON(INBODY_KEY, map);
+  }
+
+  // rec = { kg, smm?, bf? }, null = usuń
+  function setInbody(date, rec) {
+    const map = getRawInbody();
+    const updatedAt = new Date().toISOString();
+    map[date] = rec ? { ...rec, updatedAt } : { deleted: true, updatedAt };
+    saveInbody(map);
+  }
+
+  function getInbodyHistory() {
+    return Object.entries(getRawInbody())
+      .filter(([, r]) => !r.deleted && Number(r.kg) > 0)
+      .map(([date, r]) => ({ date, kg: Number(r.kg), smm: Number(r.smm) || null, bf: Number(r.bf) || null }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  const mergeInbody = mergeMaps;
+
+  // Obwód pasa: mapa { "YYYY-MM-DD": { cm, updatedAt } } z nagrobkami. Osobno od `weights`, bo tam
+  // rekord dnia podmienia w całości ręczny zapis albo tools/push_waga.py.
+  function getRawWaist() {
+    const raw = localStorage.getItem(WAIST_KEY);
+    return raw ? JSON.parse(raw) : {};
+  }
+
+  function saveWaist(map) {
+    setJSON(WAIST_KEY, map);
+  }
+
+  function setWaist(date, cm) {
+    const map = getRawWaist();
+    if (cm == null && !map[date]) return;
+    const updatedAt = new Date().toISOString();
+    map[date] = cm == null ? { deleted: true, updatedAt } : { cm, updatedAt };
+    saveWaist(map);
+  }
+
+  function getWaistHistory() {
+    return Object.entries(getRawWaist())
+      .filter(([, r]) => !r.deleted && Number(r.cm) > 0)
+      .map(([date, r]) => ({ date, waist: Number(r.cm) }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  const mergeWaist = mergeMaps;
 
   function getAllDatesWithEntries() {
     const dates = [];
@@ -908,6 +967,8 @@ const Storage = (() => {
       settings: { ...getSettings(), geminiApiKey: '', firebaseConfig: '' },
       entries,
       weights: getWeights(),
+      inbody: getRawInbody(),
+      waist: getRawWaist(),
       favoriteProducts: getRawFavoriteProducts(),
       recipes: getRawRecipes(),
       analysisGoals: getRawGoals(),
@@ -940,6 +1001,8 @@ const Storage = (() => {
       settings: isObj(data.settings) ? data.settings : null,
       entries,
       weights: data.weights && safeMap(data.weights, isDateKey),
+      inbody: data.inbody && safeMap(data.inbody, isDateKey),
+      waist: data.waist && safeMap(data.waist, isDateKey),
       favoriteProducts: data.favoriteProducts && safeList(data.favoriteProducts, false),
       recipes: data.recipes && safeList(data.recipes, true),
       analysisGoals: data.analysisGoals && safeList(data.analysisGoals, true),
@@ -983,6 +1046,12 @@ const Storage = (() => {
     }
     if (data.weights) {
       saveWeights(mode === 'replace' ? data.weights : mergeWeights(getWeights(), data.weights));
+    }
+    if (data.inbody) {
+      saveInbody(mode === 'replace' ? data.inbody : mergeInbody(getRawInbody(), data.inbody));
+    }
+    if (data.waist) {
+      saveWaist(mode === 'replace' ? data.waist : mergeWaist(getRawWaist(), data.waist));
     }
     if (data.recipes) {
       saveRecipes(mode === 'replace' ? data.recipes : mergeRecipes(getRawRecipes(), data.recipes));
@@ -1032,6 +1101,8 @@ const Storage = (() => {
       .map(([k, r]) => [k, r.deleted ? r : { ...keep(r), deleted: true, updatedAt: now }]));
     getAllDates().forEach((date) => saveEntries(date, getRawEntries(date).map(tomb)));
     saveWeights(tombMap(getWeights(), () => ({})));
+    saveInbody(tombMap(getRawInbody(), () => ({})));
+    saveWaist(tombMap(getRawWaist(), () => ({})));
     saveFavoriteProducts(getRawFavoriteProducts().map((p) => (p.deleted ? p : { key: p.key, deleted: true, updatedAt: now })));
     saveRecipes(getRawRecipes().map(tomb));
     saveGoals(getRawGoals().map(tomb));
@@ -1051,6 +1122,8 @@ const Storage = (() => {
       if (
         key === SETTINGS_KEY ||
         key === WEIGHTS_KEY ||
+        key === INBODY_KEY ||
+        key === WAIST_KEY ||
         key === FAVORITES_KEY ||
         key === RECIPES_KEY ||
         key === GOALS_KEY ||
@@ -1092,6 +1165,16 @@ const Storage = (() => {
     getLatestBodyComp,
     getWeightHistory,
     mergeWeights,
+    getRawInbody,
+    saveInbody,
+    setInbody,
+    getInbodyHistory,
+    mergeInbody,
+    getRawWaist,
+    saveWaist,
+    setWaist,
+    getWaistHistory,
+    mergeWaist,
     getFavoriteProducts,
     getRawFavoriteProducts,
     saveFavoriteProducts,

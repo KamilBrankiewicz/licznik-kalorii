@@ -83,7 +83,7 @@ w `ui.js`.
 localStorage:
 - `entries_YYYY-MM-DD` → tablica wpisów
 - `settings` → cele (+ `goalHistory`), klucz Gemini, profil zdrowotny, UID partnera, config Firebase, `updatedAt`
-- `weights` → mapa `{ "YYYY-MM-DD": { kg, smm?, bf?, updatedAt } }`
+- `weights` (waga domowa) i `inbody` (analizator InBody, osobna seria) → mapy `{ "YYYY-MM-DD": { kg, smm?, bf?, updatedAt } }`; `waist` (obwód pasa) → `{ data: { cm, updatedAt } }`
 - `favoriteProducts`, `recipes`, `analysisGoals`, `supplements`, `adhocQuickItems` → tablice
 - `dailyAnalyses`, `supplementLog`, `supplementAnalyses`, `dietAnalyses` → mapy
 - per-urządzenie, poza syncem: `themePreference`, `historyMetricPreference`, `geminiUsage`, `nudgeDismissed`,

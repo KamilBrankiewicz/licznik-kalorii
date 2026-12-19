@@ -15,6 +15,30 @@ Format wpisu — nowe na górze:
 
 ---
 
+## [w toku] 2026-12-19 — Obwód pasa (v81)
+**Co:** pole „Pas” w Dzienniku (po rozwinięciu wagi) i zakładka „Pas” na karcie wagi; pomiary trafiają też do analizy diety i raportu.
+**Dlaczego:** niezależny od obu wag wskaźnik zmiany tkanki tłuszczowej.
+**Pliki:** `js/storage.js`, `js/ui.js`, `js/app.js`, `index.html`.
+**Uwagi:** osobna kolekcja `waist` (`meta/waist`), bo rekord dnia w `weights` jest podmieniany w całości. Tylko pomiary poranne, jeden na dzień — wieczorne po jedzeniu są nieporównywalne, więc nie ma pola na porę.
+
+## [w toku] 2026-12-19 — Historia InBody obok wagi domowej (v81)
+**Co:** karta wagi ma zakresy 90 dni / Rok / Wszystko i osobną serię InBody (żółta). Sekcja „Pomiary InBody”: formularz, odczyt wydruku ze zdjęcia (Gemini), lista z usuwaniem i cofaniem.
+**Dlaczego:** pomiary InBody od 2023 r. i waga Xiaomi różnią się systematycznie; sklejone w jedną serię wyglądałyby jak utrata mięśni.
+**Pliki:** `js/storage.js`, `js/ui.js`, `js/ocr.js`, `css/style.css`, `index.html`, `sw.js`.
+**Uwagi:** nowa kolekcja `inbody` (mapa po dacie, nagrobki, `meta/inbody`), bo tego samego dnia mogą istnieć oba pomiary, a rekord w `weights` nadpisywałby drugi. Kg z InBody wchodzą do wspólnej linii wagi (gdy brak wagi domowej z tego dnia), SMM/PBF nigdy. Tempo i zapotrzebowanie liczone tylko z wagi domowej. Nie przeliczamy InBody na Xiaomi — aplikacja tylko pokazuje średnią różnicę ze wspólnych dni. Odczyt ze zdjęcia sprawdza kg × PBF względem kg tłuszczu. AI dostaje `pomiary_inbody` osobno z zakazem porównywania serii.
+
+## [w toku] 2026-12-19 — Trend wagi i realne zapotrzebowanie (v80)
+**Co:** karta wagi w Historii: linia = średnia 7-dniowa, kropki = pomiary; pod spodem tempo (kg/tydz.), bilans i szacowane zapotrzebowanie kcal z ostatnich 28 dni.
+**Dlaczego:** przy codziennych pomiarach „zmiana” liczona z pierwszego i ostatniego punktu zależała od wahań wody; zapotrzebowanie było liczone tylko w analizie AI.
+**Pliki:** `js/ui.js`, `css/style.css`, `index.html`, `sw.js`.
+**Uwagi:** progi: ≥8 pomiarów na ≥14 dni oraz ≥14 dni pełnych; kcal zaokrąglone do 50. Trend to ta sama regresja co dla AI (`buildWeightBalance`), ale okno inne, więc wyniki mogą się różnić. Odrzucone: pozostałe pola z wagi (BMI, BMR, woda, kości, wiek metaboliczny, tętno) — na 45 pomiarach to głównie przeliczona waga albo szum; wykres kcal na tle wagi. Przy okazji: cztery kafelki statystyk znów w jednym wierszu.
+
+## [w toku] 2026-12-19 — Import pomiarów z wagi Xiaomi S400 (skrypt poza PWA)
+**Co:** `tools/push_waga.py` (WSL) uruchamia SmartScaleConnect i dopisuje kg/SMM/PBF do `meta/weights`; aplikacja dostaje je zwykłym syncem, bez zmian w kodzie.
+**Dlaczego:** ręczne przepisywanie trzech liczb z Mi Home po każdym ważeniu.
+**Pliki:** `tools/push_waga.py`, `firestore.rules`, dokumentacja. Bez bumpu `CACHE_NAME` (JS/CSS/HTML nietknięte).
+**Uwagi:** `updatedAt` = czas ważenia w UTC, więc późniejsza ręczna zmiana lub usunięcie w aplikacji wygrywa z importem. Jeden pomiar na dzień: pierwszy z impedancją. Zapis maską pól tylko dla wysyłanych dni, z warunkiem `updateTime`. Osobne konto Firebase zamiast klucza konta usługi (klucz omija reguły). scaleconnect 0.4.1 zwraca kod 0 także po błędzie. Odrzucone: logowanie do Xiaomi z PWA (brak CORS, ciasteczka), osobna kolekcja `pomiary_wagi`.
+
 ## [w toku] 2026-11-24 — Widoczna edycja składnika przepisu (v79)
 **Co:** karta składnika w przepisie ma przycisk ✎; modal w trybie edycji ma tytuł „Edytuj składnik” i przycisk „Zapisz zmiany”.
 **Dlaczego:** edycja (np. gramatury) działała po kliknięciu w kartę, ale nic tego nie sygnalizowało — wyglądało, że się nie da.

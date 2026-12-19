@@ -94,6 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('weightInput').addEventListener('change', () => UI.saveWeightFromInput());
   document.getElementById('smmInput').addEventListener('change', () => UI.saveWeightFromInput());
   document.getElementById('bfInput').addEventListener('change', () => UI.saveWeightFromInput());
+  document.getElementById('waistInput').addEventListener('change', () => UI.saveWaistFromInput());
   document.getElementById('weightRowToggle').addEventListener('click', (e) => {
     if (e.target.tagName === 'INPUT') return;
     UI.toggleBodyComp();

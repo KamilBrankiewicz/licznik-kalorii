@@ -300,6 +300,25 @@ Jeśli zdjęcie nie przedstawia etykiety suplementu/leku, zwróć: {"error": "no
     );
   }
 
+  const PROMPT_INBODY = `Zdjęcie przedstawia wydruk z analizatora składu ciała InBody.
+Przepisz wartości DOKŁADNIE jak na wydruku. Niczego nie wyliczaj ani nie zgaduj — wartość nieczytelna lub nieobecna = null.
+Nie mylić: SMM (Skeletal Muscle Mass, masa mięśni szkieletowych) to NIE "Soft Lean Mass" ani "Fat Free Mass". PBF to procent tkanki tłuszczowej, a "Body Fat Mass" to kilogramy. Bierz bieżący wynik, nie zakres normy ani wiersze z historii pomiarów.
+Nie przepisuj imienia, nazwiska ani numeru ID.
+Zwróć WYŁĄCZNIE JSON, bez tekstu przed/po:
+{
+  "date": "data badania YYYY-MM-DD lub null",
+  "weightKg": number lub null,
+  "smmKg": number lub null,
+  "pbfPercent": number lub null,
+  "bodyFatMassKg": number lub null
+}
+Jeśli zdjęcie nie przedstawia wydruku InBody, zwróć: {"error": "nie rozpoznano"}`;
+
+  async function analyzeInbodyPrintout(file, apiKey) {
+    const base64 = await resizeImageToBase64(file, 1600); // drobny druk termiczny
+    return callGemini([{ text: PROMPT_INBODY }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }], apiKey);
+  }
+
   const PROMPT_SUPP_LOOKUP = `Znajdź konkretny suplement diety lub lek dostępny w Polsce o nazwie: "%NAME%"
 Jeśli nazwa wskazuje wiele wariantów (różne dawki/warianty), wybierz najpopularniejszy.
 
@@ -672,5 +691,5 @@ ${DIET_RESPONSE_FORMAT}`;
     return callGemini([{ text: prompt }], apiKey);
   }
 
-  return { takeUsage, usdToPln, analyzeLabel, analyzeVoiceEntry, analyzeScreenshot, analyzeMealPhoto, analyzeRecipeText, analyzeRecipeImage, analyzeIngredientLookup, analyzeProductPackage, transcribeAudio, analyzeDayAgainstGoal, analyzeSupplements, analyzeDiet, analyzeSupplementLabel, lookupSupplementByName };
+  return { takeUsage, usdToPln, analyzeLabel, analyzeVoiceEntry, analyzeScreenshot, analyzeMealPhoto, analyzeRecipeText, analyzeRecipeImage, analyzeIngredientLookup, analyzeProductPackage, transcribeAudio, analyzeDayAgainstGoal, analyzeSupplements, analyzeDiet, analyzeSupplementLabel, lookupSupplementByName, analyzeInbodyPrintout };
 })();

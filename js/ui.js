@@ -320,6 +320,11 @@ const UI = (() => {
       smmInput.placeholder = '—';
       bfInput.placeholder = '—';
     }
+    const waistInput = document.getElementById('waistInput');
+    const lastWaist = Storage.getWaistHistory().filter((w) => w.date <= currentDate).pop();
+    const ownWaist = lastWaist && lastWaist.date === currentDate;
+    waistInput.value = ownWaist ? lastWaist.waist : '';
+    waistInput.placeholder = lastWaist && !ownWaist ? String(lastWaist.waist) : '—';
 
     const entries = Storage.getEntries(currentDate).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
     const list = document.getElementById('entriesList');
@@ -459,6 +464,18 @@ const UI = (() => {
     showToast('Zapisano wagę');
   }
 
+  function saveWaistFromInput() {
+    const raw = document.getElementById('waistInput').value.trim();
+    const cm = raw === '' ? null : Math.round(Number(raw.replace(',', '.')) * 10) / 10;
+    if (cm != null && !(cm >= 30 && cm <= 250)) {
+      showToast('Podaj poprawny obwód pasa w cm');
+      return;
+    }
+    Storage.setWaist(currentDate, cm);
+    pushMetaToCloud('waist');
+    showToast(cm == null ? 'Usunięto obwód pasa' : 'Zapisano obwód pasa');
+  }
+
   function toggleBodyComp() {
     const section = document.querySelector('.weight-section');
     const panel = document.getElementById('bodyCompPanel');
@@ -475,6 +492,8 @@ const UI = (() => {
   const monthOfEndDateKey = (key) => (key.split('__')[1] || '').slice(0, 7); // "scope__YYYY-MM-DD"
   const META = {
     weights: { field: 'map', label: 'waga', get: Storage.getWeights, save: Storage.saveWeights, merge: Storage.mergeWeights },
+    inbody: { field: 'map', label: 'InBody', get: Storage.getRawInbody, save: Storage.saveInbody, merge: Storage.mergeInbody },
+    waist: { field: 'map', label: 'obwód pasa', get: Storage.getRawWaist, save: Storage.saveWaist, merge: Storage.mergeWaist },
     favorites: { field: 'list', label: 'ulubione', get: Storage.getRawFavoriteProducts, save: Storage.saveFavoriteProducts, merge: Storage.mergeFavoriteProducts },
     recipes: { field: 'list', label: 'przepisy', get: Storage.getRawRecipes, save: Storage.saveRecipes, merge: Storage.mergeRecipes },
     goals: { field: 'list', label: 'cele analizy', get: Storage.getRawGoals, save: Storage.saveGoals, merge: Storage.mergeGoals },
@@ -968,94 +987,297 @@ const UI = (() => {
   }
 
   let weightChartMetric = 'kg';
+  let weightChartRange = '90';
+  const WEIGHT_RANGES = { 90: { tab: '90 dni', title: 'ostatnie 90 dni', days: 90 }, 365: { tab: 'Rok', title: 'ostatni rok', days: 365 }, all: { tab: 'Wszystko', title: 'cała historia' } };
 
-  function buildWeightChart(points, key, unit, pad) {
-    const vals = points.map((p) => p[key]).filter((v) => v != null);
-    if (vals.length === 0) return null;
-    const filtered = points.filter((p) => p[key] != null);
-    const first = filtered[0];
-    const last = filtered[filtered.length - 1];
-    const min = Math.min(...vals);
-    const max = Math.max(...vals);
-    const delta = Math.round((last[key] - first[key]) * 10) / 10;
-    const deltaLabel = delta > 0 ? `+${delta}` : `${delta}`;
+  // Średnia z pomiarów z 7 dni kończących się w dniu każdego punktu — tłumi wahania wody.
+  // Przy rzadkich pomiarach (przerwy ≥ 7 dni) równa się samemu pomiarowi.
+  function rollingWeekAvg(points, key) {
+    return points.map((p) => {
+      const from = shiftDateStr(p.date, -6);
+      const vals = points.filter((q) => q.date >= from && q.date <= p.date).map((q) => Number(q[key]));
+      return { date: p.date, [key]: vals.reduce((s, v) => s + v, 0) / vals.length };
+    });
+  }
+
+  // Tempo zmiany wagi i realne zapotrzebowanie z ostatnich 28 dni (bez AI). Krótsze okno myli:
+  // na prawdziwych danych 14 dni dawało tempo dwa razy wyższe niż 28.
+  const TREND_DAYS = 28;
+  const TREND_MIN_POINTS = 8;
+  const TREND_MIN_FULL_DAYS = 14;
+
+  function weightTrendStats() {
+    const today = toDateStr(new Date());
+    const from = shiftDateStr(today, -(TREND_DAYS - 1));
+    const pts = Storage.getWeightHistory()
+      .filter((w) => w.date >= from && w.date <= today && Number(w.kg) > 0)
+      .map((w) => ({ data: w.date, kg: w.kg }));
+    const balance = pts.length >= TREND_MIN_POINTS ? buildWeightBalance(pts) : null;
+    if (!balance) return null;
+    // spożycie z tych samych dni, z których jest trend wagi
+    const settings = Storage.getSettings();
+    const full = dateRangeEnding(pts[pts.length - 1].data, balance.okresPomiaruDni + 1)
+      .map((date) => ({ date, summary: Storage.getDailySummary(date) }))
+      .filter((d) => isJudgedDay(d.date, settings, d.summary));
+    return {
+      kgPerWeek: balance.slopeKgPerDay * 7,
+      surplus: balance.slopeKgPerDay * 7700,
+      intake: full.length >= TREND_MIN_FULL_DAYS ? full.reduce((s, d) => s + d.summary.kcal, 0) / full.length : null,
+      fullDays: full.length
+    };
+  }
+
+  function weightTrendHtml() {
+    const t = weightTrendStats();
+    if (!t) return `<div class="hint review-hint">Tempo i zapotrzebowanie pojawią się przy min. ${TREND_MIN_POINTS} pomiarach z ostatnich ${TREND_DAYS} dni, rozpiętych na ≥${BALANCE_MIN_SPAN_DAYS} dni.</div>`;
+    const round50 = (v) => Math.round(v / 50) * 50;
+    const pace = Number(t.kgPerWeek.toFixed(2));
+    const surplus = round50(t.surplus);
+    const balanceText = surplus === 0 ? 'bliski zera' : `${surplus > 0 ? 'nadwyżka' : 'deficyt'} ok. ${Math.abs(surplus)} kcal/dzień`;
+    const row = (label, value) => `<div class="review-row"><span class="review-label">${label}</span><span class="review-value">${value}</span></div>`;
+    return `<div class="weight-trend">
+      ${row('Tempo', `${pace > 0 ? '+' : pace < 0 ? '−' : ''}${Math.abs(pace).toFixed(2)} kg/tydz.`)}
+      ${row('Bilans', balanceText)}
+      ${row('Zapotrzebowanie', t.intake == null
+        ? `za mało pełnych dni (${t.fullDays}/${TREND_MIN_FULL_DAYS})`
+        : `<strong>ok. ${round50(t.intake - t.surplus)} kcal/dzień</strong>`)}
+      <div class="hint review-hint">Szacunek z ostatnich ${TREND_DAYS} dni${t.intake == null ? '' : `: śr. spożycie ${Math.round(t.intake)} kcal (${t.fullDays} pełnych dni) skorygowane o zmianę wagi`}.</div>
+    </div>`;
+  }
+
+  // points = waga domowa (linia średniej + kropki), inbody = osobna seria. Kilogramy z obu urządzeń
+  // są porównywalne, więc dla 'kg' InBody wchodzi do wspólnej linii; SMM i PBF mają własną linię.
+  function buildWeightChart(allPoints, allInbody, key, unit, pad) {
+    const inbody = allInbody.filter((p) => p[key] != null);
+    let points = allPoints.filter((p) => p[key] != null);
+    if (key === 'kg') {
+      const own = new Set(points.map((p) => p.date));
+      points = [...points, ...inbody.filter((p) => !own.has(p.date))].sort((x, y) => x.date.localeCompare(y.date));
+    }
+    const every = [...points, ...inbody];
+    if (every.length === 0) return null;
+    const allVals = every.map((p) => Number(p[key]));
+    const yMin = Math.min(...allVals) - pad, yMax = Math.max(...allVals) + pad;
 
     const W = 300, H = 80, PAD = 6;
-    const yMin = min - pad, yMax = max + pad;
     const dayMs = 86400000;
-    const t0 = new Date(first.date + 'T00:00:00').getTime();
-    const t1 = new Date(last.date + 'T00:00:00').getTime();
-    const span = Math.max(t1 - t0, dayMs);
+    const times = every.map((p) => new Date(p.date + 'T00:00:00').getTime());
+    const t0 = Math.min(...times);
+    const span = Math.max(Math.max(...times) - t0, dayMs);
     const xy = (p) => {
       const x = PAD + ((new Date(p.date + 'T00:00:00').getTime() - t0) / span) * (W - 2 * PAD);
       const y = PAD + (1 - (p[key] - yMin) / (yMax - yMin)) * (H - 2 * PAD);
       return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
     };
-    const coords = filtered.map(xy);
-    const polyline = coords.map((c) => c.join(',')).join(' ');
-    const lastDot = coords[coords.length - 1];
+    // kreski zerowej długości z okrągłym końcem = kropki, których nie rozciąga skalowanie SVG
+    const dots = (list, attrs) => (list.length
+      ? `<path d="${list.map(xy).map(([x, y]) => `M${x},${y}h0`).join('')}" fill="none" stroke-linecap="round" vector-effect="non-scaling-stroke" ${attrs}/>` : '');
+    const line = (list, attrs) => (list.length > 1
+      ? `<polyline points="${list.map((p) => xy(p).join(',')).join(' ')}" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" ${attrs}/>` : '');
 
+    const averages = rollingWeekAvg(points, key);
+    let stats = '';
+    if (points.length) {
+      const vals = points.map((p) => Number(p[key]));
+      const lastAvg = averages[averages.length - 1][key];
+      const delta = Math.round((lastAvg - averages[0][key]) * 10) / 10;
+      stats = `
+        <div class="week-stat"><div class="value">${lastAvg.toFixed(1)} ${unit}</div><div class="label">średnia 7 dni</div></div>
+        <div class="week-stat"><div class="value">${delta > 0 ? '+' : ''}${delta} ${unit}</div><div class="label">zmiana średniej</div></div>
+        <div class="week-stat"><div class="value">${Math.min(...vals)} ${unit}</div><div class="label">min</div></div>
+        <div class="week-stat"><div class="value">${Math.max(...vals)} ${unit}</div><div class="label">max</div></div>`;
+    }
     return {
       svg: `<svg class="weight-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-        ${filtered.length > 1 ? `<polyline points="${polyline}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
-        <circle cx="${lastDot[0]}" cy="${lastDot[1]}" r="3" fill="var(--accent)"/>
+        ${dots(points, 'stroke="var(--text-muted)" stroke-opacity="0.55" stroke-width="4"')}
+        ${line(averages, 'stroke="var(--accent)"')}
+        ${key === 'kg' ? '' : line(inbody, 'stroke="var(--warning)" stroke-dasharray="4 4"')}
+        ${dots(inbody, 'stroke="var(--warning)" stroke-width="7"')}
       </svg>`,
-      stats: `
-        <div class="week-stat"><div class="value">${last[key]} ${unit}</div><div class="label">aktualna</div></div>
-        <div class="week-stat"><div class="value">${deltaLabel} ${unit}</div><div class="label">zmiana</div></div>
-        <div class="week-stat"><div class="value">${min} ${unit}</div><div class="label">min</div></div>
-        <div class="week-stat"><div class="value">${max} ${unit}</div><div class="label">max</div></div>`
+      stats,
+      inbody
     };
   }
 
-  function setWeightChartMetric(metric) {
-    weightChartMetric = metric;
-    renderWeightStats();
+  function signedNum(v) {
+    const n = Math.round(v * 10) / 10;
+    return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}`;
   }
 
-  function renderWeightStats() {
-    const container = document.getElementById('weightStats');
-    const cutoff = toDateStr(new Date(Date.now() - 89 * 86400000));
-    const points = Storage.getWeightHistory().filter((p) => p.date >= cutoff);
+  function fullDatePl(date) {
+    return date.split('-').reverse().join('.');
+  }
 
-    if (points.length === 0) {
-      container.innerHTML = '';
-      return;
+  // Zmiana InBody w zakresie + różnica między urządzeniami z dni, w których są oba pomiary
+  function inbodySummaryHtml(inbody, key, unit, label) {
+    const rows = [];
+    if (inbody.length) {
+      const first = inbody[0], last = inbody[inbody.length - 1];
+      rows.push(`InBody ${fullDatePl(last.date)}: <strong>${last[key].toFixed(1)} ${unit}</strong>${inbody.length > 1 ? ` (${signedNum(last[key] - first[key])} od ${fullDatePl(first.date)})` : ''}`);
     }
-
-    const hasBody = points.some((p) => p.smm || p.bf);
-    const configs = { kg: { unit: 'kg', pad: 0.5 }, smm: { unit: 'kg', pad: 0.3 }, bf: { unit: '%', pad: 0.5 } };
-    const labels = { kg: 'Waga', smm: 'SMM', bf: 'PBF' };
-    const cfg = configs[weightChartMetric];
-    const chart = buildWeightChart(points, weightChartMetric, cfg.unit, cfg.pad);
-
-    if (!chart) {
-      if (weightChartMetric !== 'kg') {
-        weightChartMetric = 'kg';
-        renderWeightStats();
-        return;
+    if (key !== 'kg') {
+      const home = new Map(Storage.getWeightHistory().map((w) => [w.date, w[key]]));
+      const diffs = Storage.getInbodyHistory().filter((p) => p[key] != null && home.get(p.date) != null).map((p) => p[key] - home.get(p.date));
+      if (diffs.length) {
+        const avg = diffs.reduce((x, y) => x + y, 0) / diffs.length;
+        rows.push(`Tego samego dnia InBody pokazuje ${label} średnio o ${signedNum(avg)} ${key === 'bf' ? 'pkt proc.' : unit} względem wagi domowej (wspólnych pomiarów: ${diffs.length}). Porównuj zmiany tylko w obrębie jednego urządzenia.`);
       }
+    }
+    return rows.map((r) => `<div class="hint review-hint">${r}</div>`).join('');
+  }
+
+  function inbodyManageHtml(open) {
+    const list = Storage.getInbodyHistory().reverse().map((p) => `<div class="inbody-row">
+        <span>${fullDatePl(p.date)} · ${p.kg.toFixed(1)} kg${p.smm != null ? ` · SMM ${p.smm.toFixed(1)}` : ''}${p.bf != null ? ` · PBF ${p.bf.toFixed(1)}%` : ''}</span>
+        <button type="button" class="entry-delete" data-inbody-del="${p.date}" aria-label="Usuń pomiar InBody z ${fullDatePl(p.date)}">×</button>
+      </div>`).join('');
+    const field = (id, label, attrs) => `<div class="form-group"><label for="${id}">${label}</label><input id="${id}" ${attrs}></div>`;
+    const num = 'type="number" inputmode="decimal" step="0.1" min="0"';
+    const today = toDateStr(new Date());
+    return `<details class="inbody-manage"${open ? ' open' : ''}>
+      <summary>Pomiary InBody</summary>
+      <button type="button" class="btn btn-secondary" id="inbodyPhotoBtn">📷 Zdjęcie wydruku</button>
+      <input type="file" id="inbodyPhotoInput" accept="image/*" style="display:none;">
+      <div class="hint">Zdjęcie trafia do Gemini — zakryj imię, nazwisko i ID.</div>
+      <div class="hint" id="inbodyPhotoStatus" role="status"></div>
+      <div class="form-row-2">
+        ${field('inbodyDate', 'Data', `type="date" max="${today}" value="${today}"`)}
+        ${field('inbodyKg', 'Waga (kg)', num)}
+        ${field('inbodySmm', 'SMM (kg)', num)}
+        ${field('inbodyBf', 'PBF (%)', num)}
+      </div>
+      <button type="button" class="btn btn-secondary" id="inbodySaveBtn">Zapisz pomiar InBody</button>
+      ${list}
+    </details>`;
+  }
+
+  // AI tylko wypełnia formularz — zapis dopiero po zatwierdzeniu przyciskiem
+  async function handleInbodyPhoto(file) {
+    const statusEl = document.getElementById('inbodyPhotoStatus');
+    const btn = document.getElementById('inbodyPhotoBtn');
+    statusEl.textContent = 'Odczytuję wydruk...';
+    btn.disabled = true;
+    try {
+      const r = await Ocr.analyzeInbodyPrintout(file, Storage.getSettings().geminiApiKey);
+      if (!statusEl.isConnected) { showToast('Formularz został odświeżony — zrób zdjęcie ponownie'); return; }
+      const num = (v) => (Number(v) > 0 ? Number(v) : null);
+      const kg = num(r.weightKg), smm = num(r.smmKg), bf = num(r.pbfPercent), fatKg = num(r.bodyFatMassKg);
+      if (kg == null && smm == null && bf == null) throw new Error('NOT_RECOGNIZED');
+      const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= toDateStr(new Date());
+      document.getElementById('inbodyDate').value = dateOk ? r.date : '';
+      document.getElementById('inbodyKg').value = kg ?? '';
+      document.getElementById('inbodySmm').value = smm ?? '';
+      document.getElementById('inbodyBf').value = bf ?? '';
+      const warn = [];
+      if (!dateOk) warn.push('wpisz datę z wydruku');
+      if (kg == null || smm == null || bf == null) warn.push('uzupełnij brakujące pola');
+      // kontrola krzyżowa: kg tłuszczu z wydruku musi zgadzać się z wagą × PBF
+      if (kg && bf && fatKg && Math.abs(kg * bf / 100 - fatKg) > 0.3) warn.push('liczby nie zgadzają się ze sobą — możliwy błąd odczytu');
+      statusEl.textContent = `${warn.length ? `⚠️ Uwaga: ${warn.join('; ')}. ` : ''}Porównaj z wydrukiem i zapisz.`;
+      showAiToast('Odczytano wydruk — sprawdź dane');
+    } catch (err) {
+      const msg = aiErrorText(err, {
+        notRecognized: 'Nie rozpoznano wydruku InBody — wpisz dane ręcznie.',
+        failed: 'Nie udało się odczytać wydruku. Wpisz dane ręcznie.'
+      });
+      if (statusEl.isConnected) statusEl.textContent = msg; else showToast(msg);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function saveInbodyFromForm() {
+    const date = document.getElementById('inbodyDate').value;
+    const read = (id) => {
+      const raw = document.getElementById(id).value.trim();
+      return raw === '' ? null : Math.round(Number(raw.replace(',', '.')) * 10) / 10;
+    };
+    const bad = (v, max) => v != null && !(v > 0 && v <= max); // NaN też jest błędem
+    const kg = read('inbodyKg'), smm = read('inbodySmm'), bf = read('inbodyBf');
+    if (!date || date > toDateStr(new Date())) { showToast('Podaj datę pomiaru (nie z przyszłości)'); return; }
+    if (kg == null || bad(kg, 500)) { showToast('Podaj poprawną wagę w kg'); return; }
+    if (bad(smm, 200)) { showToast('Podaj poprawną masę mięśni (SMM)'); return; }
+    if (bad(bf, 100)) { showToast('Podaj poprawny % tłuszczu (PBF)'); return; }
+    const rec = { kg };
+    if (smm != null) rec.smm = smm;
+    if (bf != null) rec.bf = bf;
+    Storage.setInbody(date, rec);
+    pushMetaToCloud('inbody');
+    renderWeightStats(true);
+    showToast('Zapisano pomiar InBody');
+  }
+
+  function deleteInbody(date) {
+    const { updatedAt, ...snapshot } = Storage.getRawInbody()[date];
+    Storage.setInbody(date, null);
+    pushMetaToCloud('inbody');
+    renderWeightStats(true);
+    showUndoToast('Usunięto pomiar InBody', () => {
+      Storage.setInbody(date, snapshot);
+      pushMetaToCloud('inbody');
+      renderWeightStats(true);
+    });
+  }
+
+  function renderWeightStats(manageOpen = false) {
+    const container = document.getElementById('weightStats');
+    // pas to osobna kolekcja, ale wykres i tak wybiera punkty mające dany pomiar
+    const allPoints = [...Storage.getWeightHistory(), ...Storage.getWaistHistory()];
+    const allInbody = Storage.getInbodyHistory();
+    if (allPoints.length === 0 && allInbody.length === 0) {
       container.innerHTML = '';
       return;
     }
+    const range = WEIGHT_RANGES[weightChartRange];
+    const cutoff = range.days ? shiftDateStr(toDateStr(new Date()), -(range.days - 1)) : '';
+    const points = allPoints.filter((p) => p.date >= cutoff);
+    const inbody = allInbody.filter((p) => p.date >= cutoff);
 
-    const tabs = hasBody
-      ? `<div class="weight-metric-tabs">${Object.keys(labels).map((k) =>
-          `<button type="button" data-wmetric="${k}" class="${k === weightChartMetric ? 'active' : ''}">${labels[k]}</button>`
-        ).join('')}</div>`
-      : '';
+    const hasBody = [...points, ...inbody].some((p) => p.smm || p.bf || p.waist);
+    const configs = { kg: { unit: 'kg', pad: 0.5 }, smm: { unit: 'kg', pad: 0.3 }, bf: { unit: '%', pad: 0.5 }, waist: { unit: 'cm', pad: 1 } };
+    const labels = { kg: 'Waga', smm: 'SMM', bf: 'PBF', waist: 'Pas' };
+    let chart = buildWeightChart(points, inbody, weightChartMetric, configs[weightChartMetric].unit, configs[weightChartMetric].pad);
+    if (!chart && weightChartMetric !== 'kg') {
+      weightChartMetric = 'kg';
+      chart = buildWeightChart(points, inbody, 'kg', configs.kg.unit, configs.kg.pad);
+    }
+    const metric = weightChartMetric;
+
+    const tabs = (map, attr, active) => `<div class="weight-metric-tabs">${Object.entries(map).map(([k, label]) =>
+      `<button type="button" data-${attr}="${k}" class="${k === active ? 'active' : ''}">${label}</button>`).join('')}</div>`;
 
     container.innerHTML = `
       <div class="summary-card">
-        <h3 class="section-title">${labels[weightChartMetric]} — ostatnie 90 dni</h3>
-        ${tabs}
-        ${chart.svg}
-        <div class="week-stats weight-stats-row">${chart.stats}</div>
+        <h3 class="section-title">${labels[metric]} — ${range.title}</h3>
+        ${tabs({ 90: WEIGHT_RANGES[90].tab, 365: WEIGHT_RANGES[365].tab, all: WEIGHT_RANGES.all.tab }, 'wrange', weightChartRange)}
+        ${hasBody ? tabs(labels, 'wmetric', metric) : ''}
+        ${chart ? `${chart.svg}
+        <div class="hint">Linia: średnia 7-dniowa, kropki: pomiary${chart.inbody.length ? ', <span class="inbody-mark">●</span> InBody' : ''}</div>
+        ${chart.stats ? `<div class="week-stats weight-stats-row">${chart.stats}</div>` : ''}
+        ${inbodySummaryHtml(chart.inbody, metric, configs[metric].unit, labels[metric])}` : '<div class="hint">Brak pomiarów w tym zakresie.</div>'}
+        ${metric === 'kg' ? weightTrendHtml() : ''}
+        ${metric === 'waist' ? '<div class="hint review-hint">Mierz rano, na czczo, na wysokości pępka. Różnica do ok. 1 cm to zwykle błąd pomiaru.</div>' : ''}
+        ${inbodyManageHtml(manageOpen === true)}
       </div>
     `;
 
+    const isOpen = () => container.querySelector('.inbody-manage').open;
     container.querySelectorAll('[data-wmetric]').forEach((btn) => {
-      btn.addEventListener('click', () => setWeightChartMetric(btn.dataset.wmetric));
+      btn.addEventListener('click', () => { weightChartMetric = btn.dataset.wmetric; renderWeightStats(isOpen()); });
+    });
+    container.querySelectorAll('[data-wrange]').forEach((btn) => {
+      btn.addEventListener('click', () => { weightChartRange = btn.dataset.wrange; renderWeightStats(isOpen()); });
+    });
+    container.querySelectorAll('[data-inbody-del]').forEach((btn) => {
+      btn.addEventListener('click', () => deleteInbody(btn.dataset.inbodyDel));
+    });
+    document.getElementById('inbodySaveBtn').addEventListener('click', saveInbodyFromForm);
+    const photoInput = document.getElementById('inbodyPhotoInput');
+    document.getElementById('inbodyPhotoBtn').addEventListener('click', () => photoInput.click());
+    photoInput.addEventListener('change', () => {
+      const file = photoInput.files[0];
+      photoInput.value = ''; // to samo zdjęcie można wybrać ponownie
+      if (file) handleInbodyPhoto(file);
     });
   }
 
@@ -3619,6 +3841,18 @@ const UI = (() => {
       for (let i = 0; i < range.length; i += 7) tygodnie.push(buildWeekAggregate(range.slice(i, i + 7), settings));
       periodData = { tygodnie, najczestsze_produkty: groupProductCounts(range, 15), pomiary_wagi, bilans_wstepny };
     }
+    const pomiary_inbody = Storage.getInbodyHistory().filter((p) => p.date >= startDate && p.date <= endDate)
+      .map(({ date, ...rest }) => ({ data: date, ...rest }));
+    if (pomiary_inbody.length) {
+      periodData.pomiary_inbody = pomiary_inbody;
+      periodData.uwaga_o_urzadzeniach = 'pomiary_wagi (waga domowa) i pomiary_inbody (analizator InBody) to różne urządzenia: kg są porównywalne, ale smm i bf NIE — trend składu ciała oceniaj osobno w każdej serii, nigdy między seriami; InBody jest bardziej wiarygodne';
+    }
+    const obwod_pasa = Storage.getWaistHistory().filter((p) => p.date >= startDate && p.date <= endDate)
+      .map((p) => ({ data: p.date, cm: p.waist }));
+    if (obwod_pasa.length) {
+      periodData.obwod_pasa = obwod_pasa;
+      periodData.uwaga_o_pasie = 'pomiary poranne; różnice do ok. 1 cm mieszczą się w błędzie pomiaru — nie wyciągaj z nich wniosków';
+    }
     periodData.definicja_dnia_pelnego = 'dzień miniony z ≥50% celu kcal; dni "niepelny" i "dzien_w_toku" nie są reprezentatywne — nie oceniaj ich jak pełnych dni';
 
     return { scope, startDate, endDate, cele, periodData, dniPelne };
@@ -4056,6 +4290,19 @@ const UI = (() => {
       out.push('Brak pomiarów w zakresie.');
     }
     out.push('');
+    const inbody = Storage.getInbodyHistory().filter((p) => p.date >= from && p.date <= to);
+    if (inbody.length) {
+      out.push('### InBody (inne urządzenie — SMM i BF% nieporównywalne z tabelą wyżej)', '', '| Data | kg | SMM (kg) | BF% |', '|---|---:|---:|---:|');
+      inbody.forEach((p) => out.push(`| ${p.date} | ${gr(p.kg)} | ${p.smm == null ? '—' : gr(p.smm)} | ${p.bf == null ? '—' : gr(p.bf)} |`));
+      out.push('');
+    }
+
+    const waist = Storage.getWaistHistory().filter((p) => p.date >= from && p.date <= to);
+    if (waist.length) {
+      out.push('### Obwód pasa (rano)', '', '| Data | cm |', '|---|---:|');
+      waist.forEach((p) => out.push(`| ${p.date} | ${gr(p.waist)} |`));
+      out.push('');
+    }
 
     // 9. Suplementy
     const supps = new Map(Storage.getRawSupplements().map((s) => [s.id, s]));
@@ -4240,6 +4487,7 @@ const UI = (() => {
     toggleRecentSection,
     toggleFavoriteSection,
     saveWeightFromInput,
+    saveWaistFromInput,
     toggleBodyComp,
     handleLabelScan: withEntryScanBusy(handleLabelScan),
     handleScreenshotScan: withEntryScanBusy(handleScreenshotScan),
