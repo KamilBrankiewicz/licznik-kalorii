@@ -321,6 +321,8 @@ const UI = (() => {
       smmInput.placeholder = '—';
       bfInput.placeholder = '—';
     }
+    const fat = fatKg(ownFull);
+    document.getElementById('bfUnit').textContent = fat == null ? '%' : `% · ${fat.toFixed(1).replace('.', ',')} kg`;
     const waistInput = document.getElementById('waistInput');
     const lastWaist = Storage.getWaistHistory().filter((w) => w.date <= currentDate).pop();
     const ownWaist = lastWaist && lastWaist.date === currentDate;
@@ -1026,6 +1028,12 @@ const UI = (() => {
     renderWeeklyStats();
   }
 
+  // Masa tłuszczu zawsze liczona z wagi i PBF tego samego pomiaru, nigdy zapisywana
+  function fatKg(p) {
+    return p && p.kg > 0 && p.bf > 0 ? Math.round(p.kg * p.bf / 10) / 10 : null;
+  }
+  const withFat = (p) => ({ ...p, fat: fatKg(p) });
+
   let weightChartMetric = 'kg';
   let weightChartRange = '90';
   const WEIGHT_RANGES = { 90: { tab: '90 dni', title: 'ostatnie 90 dni', days: 90 }, 365: { tab: 'Rok', title: 'ostatni rok', days: 365 }, all: { tab: 'Wszystko', title: 'cała historia' } };
@@ -1156,11 +1164,11 @@ const UI = (() => {
       rows.push(`InBody ${fullDatePl(last.date)}: <strong>${last[key].toFixed(1)} ${unit}</strong>${inbody.length > 1 ? ` (${signedNum(last[key] - first[key])} od ${fullDatePl(first.date)})` : ''}`);
     }
     if (key !== 'kg') {
-      const home = new Map(Storage.getWeightHistory().map((w) => [w.date, w[key]]));
-      const diffs = Storage.getInbodyHistory().filter((p) => p[key] != null && home.get(p.date) != null).map((p) => p[key] - home.get(p.date));
+      const home = new Map(Storage.getWeightHistory().map(withFat).map((w) => [w.date, w[key]]));
+      const diffs = Storage.getInbodyHistory().map(withFat).filter((p) => p[key] != null && home.get(p.date) != null).map((p) => p[key] - home.get(p.date));
       if (diffs.length) {
         const avg = diffs.reduce((x, y) => x + y, 0) / diffs.length;
-        rows.push(`Tego samego dnia InBody pokazuje ${label} średnio o ${signedNum(avg)} ${key === 'bf' ? 'pkt proc.' : unit} względem wagi domowej (wspólnych pomiarów: ${diffs.length}). Porównuj zmiany tylko w obrębie jednego urządzenia.`);
+        rows.push(`Tego samego dnia InBody pokazuje ${key === 'fat' ? 'masę tłuszczu' : label} średnio o ${signedNum(avg)} ${key === 'bf' ? 'pkt proc.' : unit} względem wagi domowej (wspólnych pomiarów: ${diffs.length}). Porównuj zmiany tylko w obrębie jednego urządzenia.`);
       }
     }
     return rows.map((r) => `<div class="hint review-hint">${r}</div>`).join('');
@@ -1262,8 +1270,8 @@ const UI = (() => {
   function renderWeightStats(manageOpen = false) {
     const container = document.getElementById('weightStats');
     // pas to osobna kolekcja, ale wykres i tak wybiera punkty mające dany pomiar
-    const allPoints = [...Storage.getWeightHistory(), ...Storage.getWaistHistory()];
-    const allInbody = Storage.getInbodyHistory();
+    const allPoints = [...Storage.getWeightHistory().map(withFat), ...Storage.getWaistHistory()];
+    const allInbody = Storage.getInbodyHistory().map(withFat);
     if (allPoints.length === 0 && allInbody.length === 0) {
       container.innerHTML = '';
       return;
@@ -1274,8 +1282,8 @@ const UI = (() => {
     const inbody = allInbody.filter((p) => p.date >= cutoff);
 
     const hasBody = [...points, ...inbody].some((p) => p.smm || p.bf || p.waist);
-    const configs = { kg: { unit: 'kg', pad: 0.5 }, smm: { unit: 'kg', pad: 0.3 }, bf: { unit: '%', pad: 0.5 }, waist: { unit: 'cm', pad: 1 } };
-    const labels = { kg: 'Waga', smm: 'SMM', bf: 'PBF', waist: 'Pas' };
+    const configs = { kg: { unit: 'kg', pad: 0.5 }, smm: { unit: 'kg', pad: 0.3 }, bf: { unit: '%', pad: 0.5 }, fat: { unit: 'kg', pad: 0.3 }, waist: { unit: 'cm', pad: 1 } };
+    const labels = { kg: 'Waga', smm: 'SMM', bf: 'PBF', fat: 'Tłuszcz kg', waist: 'Pas' };
     let chart = buildWeightChart(points, inbody, weightChartMetric, configs[weightChartMetric].unit, configs[weightChartMetric].pad);
     if (!chart && weightChartMetric !== 'kg') {
       weightChartMetric = 'kg';

@@ -15,6 +15,12 @@ Format wpisu — nowe na górze:
 
 ---
 
+## [w toku] 2026-12-19 — Masa tłuszczu w kg (v83)
+**Co:** zakładka „Tłuszcz kg” na karcie wagi (osobno waga domowa i InBody) oraz kilogramy przy polu PBF w Dzienniku.
+**Dlaczego:** procent zmienia się też od mięśni i wody; kilogramy pokazują, ile z przyrostu wagi to tłuszcz.
+**Pliki:** `js/ui.js`, `css/style.css`, `index.html`, `sw.js`.
+**Uwagi:** zawsze liczone jako kg × PBF (`fatKg`), nigdy zapisywane — bez zmiany modelu danych.
+
 ## [w toku] 2026-12-19 — Przypomnienia o pasie i InBody (v82)
 **Co:** pasek podpowiedzi w Dzienniku przypomina o pomiarze pasa po ponad 7 dniach i o InBody po ponad 6 tygodniach od ostatniego.
 **Dlaczego:** rzadkie pomiary łatwo przeoczyć, a trend wymaga regularności.
