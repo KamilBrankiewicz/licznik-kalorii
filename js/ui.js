@@ -218,7 +218,7 @@ const UI = (() => {
         const mine = cfg.shard ? filterShard(merged, cfg.shard, today.slice(0, 7)) : merged;
         if (!sameRecords(mine, remote)) await FirebaseSync.pushMeta(docId, { [cfg.field]: mine });
       }
-      await syncSettings(await FirebaseSync.pullMeta('settings'));
+      if (await syncSettings(await FirebaseSync.pullMeta('settings'))) changed = true;
       if (changed) renderCurrentDayView();
     }).catch(() => {
       lastCloudRefresh = 0; // spróbuj przy następnym powrocie
@@ -226,13 +226,16 @@ const UI = (() => {
     });
   }
 
+  // Po zmianie dnia lub danych z chmury: zawsze Dziennik (switchView go nie rysuje, więc zostałby ze starym
+  // dniem) oraz widok, który jest na ekranie
   function renderCurrentDayView() {
-    const activeView = document.querySelector('.view.active');
-    if (activeView && activeView.id === 'view-suplementy') {
-      renderSupplementsView();
-    } else {
-      renderDiary();
-    }
+    renderDiary();
+    const view = document.querySelector('.view.active')?.id;
+    if (view === 'view-suplementy') renderSupplementsView();
+    if (view === 'view-przepisy') Recipes.renderRecipeList();
+    if (view === 'view-ustawienia') renderGoalsList();
+    // otwarty formularz InBody: przerysowanie skasowałoby wpisywany pomiar
+    if (view === 'view-historia' && !document.querySelector('.inbody-manage[open]')) renderHistory(true);
   }
 
   function goToDate(dateStr) {
@@ -285,6 +288,20 @@ const UI = (() => {
     document.getElementById('fiberBarFill').style.width = pct(summary.fiber, settings.fiberGoal) + '%';
   }
 
+  // Render po syncu nie może skasować liczby, którą użytkownik właśnie wpisuje — zapis jest dopiero po wyjściu z pola.
+  // Po zapisie wołaj measureSaved, żeby pole znów przyjmowało wartości z danych.
+  function setMeasureField(el, value) {
+    const edited = el.value !== el.dataset.shown || el.validity.badInput;
+    if (el === document.activeElement && el.dataset.day === currentDate && edited) return;
+    el.value = value;
+    el.dataset.shown = el.value;
+    el.dataset.day = currentDate;
+  }
+
+  function measureSaved(...ids) {
+    ids.forEach((id) => { delete document.getElementById(id).dataset.day; });
+  }
+
   function renderDiaryBody() {
     const weightInput = document.getElementById('weightInput');
     const weightHint = document.getElementById('weightLastHint');
@@ -293,14 +310,14 @@ const UI = (() => {
     const bodyCompHint = document.getElementById('bodyCompLastHint');
     const ownFull = Storage.getWeightFull(currentDate);
     if (ownFull) {
-      weightInput.value = ownFull.kg;
+      setMeasureField(weightInput, ownFull.kg);
       weightInput.placeholder = '—';
       weightHint.textContent = '';
-      smmInput.value = ownFull.smm != null ? ownFull.smm : '';
-      bfInput.value = ownFull.bf != null ? ownFull.bf : '';
+      setMeasureField(smmInput, ownFull.smm != null ? ownFull.smm : '');
+      setMeasureField(bfInput, ownFull.bf != null ? ownFull.bf : '');
     } else {
       const latest = Storage.getLatestWeight(currentDate);
-      weightInput.value = '';
+      setMeasureField(weightInput, '');
       weightInput.placeholder = latest ? String(latest.kg) : '—';
       if (latest) {
         const [, m, d] = latest.date.split('-');
@@ -308,8 +325,8 @@ const UI = (() => {
       } else {
         weightHint.textContent = '';
       }
-      smmInput.value = '';
-      bfInput.value = '';
+      setMeasureField(smmInput, '');
+      setMeasureField(bfInput, '');
     }
     const latestBody = Storage.getLatestBodyComp(currentDate);
     if (latestBody && !(ownFull && (ownFull.smm || ownFull.bf))) {
@@ -327,7 +344,7 @@ const UI = (() => {
     const waistInput = document.getElementById('waistInput');
     const lastWaist = Storage.getWaistHistory().filter((w) => w.date <= currentDate).pop();
     const ownWaist = lastWaist && lastWaist.date === currentDate;
-    waistInput.value = ownWaist ? lastWaist.waist : '';
+    setMeasureField(waistInput, ownWaist ? lastWaist.waist : '');
     waistInput.placeholder = lastWaist && !ownWaist ? String(lastWaist.waist) : '—';
 
     const entries = Storage.getEntries(currentDate).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
@@ -434,6 +451,7 @@ const UI = (() => {
     const rawBf = document.getElementById('bfInput').value.trim();
     if (raw === '' && rawSmm === '' && rawBf === '') {
       Storage.setWeight(currentDate, null);
+      measureSaved('weightInput', 'smmInput', 'bfInput');
       pushMetaToCloud('weights');
       renderDiary();
       return;
@@ -463,6 +481,7 @@ const UI = (() => {
     if (smm != null) body.smm = Math.round(smm * 10) / 10;
     if (bf != null) body.bf = Math.round(bf * 10) / 10;
     Storage.setWeight(currentDate, finalKg, body);
+    measureSaved('weightInput', 'smmInput', 'bfInput');
     pushMetaToCloud('weights');
     renderDiary();
     showToast('Zapisano wagę');
@@ -476,6 +495,7 @@ const UI = (() => {
       return;
     }
     Storage.setWaist(currentDate, cm);
+    measureSaved('waistInput');
     pushMetaToCloud('waist');
     renderNudge(Storage.getSettings());
     showToast(cm == null ? 'Usunięto obwód pasa' : 'Zapisano obwód pasa');
@@ -1685,12 +1705,13 @@ const UI = (() => {
     };
   }
 
-  function renderHistory() {
+  // keepSearch: odświeżenie danych w tle nie kasuje wpisanego szukania
+  function renderHistory(keepSearch) {
     document.querySelectorAll('#historyMetricTabs button').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.metric === historyMetric);
     });
-    document.getElementById('historySearchInput').value = '';
-    document.getElementById('historySearchResults').hidden = true;
+    if (keepSearch !== true) document.getElementById('historySearchInput').value = '';
+    doSearchHistory(); // przywraca też sekcje ukryte na czas szukania
     renderWeekReview();
     renderWeeklyStats();
     renderWeightStats();
@@ -2112,14 +2133,11 @@ const UI = (() => {
     await step('ustawienia', () => syncSettings(remoteMeta.settings));
     lastCloudRefresh = Date.now();
 
-    renderDiary();
+    renderCurrentDayView();
     if (importedSharedCount > 0) {
-      Recipes.renderRecipeList();
       showToast(importedSharedCount === 1 ? 'Otrzymano przepis od partnera' : `Otrzymano ${importedSharedCount} ${pluralPl(importedSharedCount, 'przepis', 'przepisy', 'przepisów')} od partnera`);
     }
     if (importedSharedSuppCount > 0) {
-      renderSupplementsList();
-      renderSupplementsSection();
       showToast(importedSharedSuppCount === 1 ? 'Otrzymano suplement od partnera' : `Otrzymano ${importedSharedSuppCount} ${pluralPl(importedSharedSuppCount, 'suplement', 'suplementy', 'suplementów')} od partnera`);
     }
     if (failed.length > 0) {
@@ -2133,6 +2151,7 @@ const UI = (() => {
 
   // Ustawienia: wygrywa nowszy updatedAt. Rekordy sprzed tej zmiany nie mają updatedAt —
   // wtedy jak dawniej wygrywa chmura. firebaseConfig jest per-urządzenie i nie trafia do chmury.
+  // Zwraca true, gdy lokalne ustawienia się zmieniły.
   async function syncSettings(remote) {
     const local = Storage.getSettings();
     const localTs = local.updatedAt || '';
@@ -2140,6 +2159,7 @@ const UI = (() => {
     if (remote && (remoteTs > localTs || !localTs)) {
       Storage.saveSettings({ ...local, ...remote, firebaseConfig: local.firebaseConfig });
       fillSettingsFields(true);
+      return true;
     } else if (!remote || localTs > remoteTs) {
       await FirebaseSync.pushMeta('settings', settingsForCloud(local));
     }
@@ -3768,6 +3788,7 @@ const UI = (() => {
     const container = document.getElementById('adhocSupplementsSection');
     if (!container) return;
 
+    const typedName = document.getElementById('adhocNameInput')?.value || ''; // render po syncu nie kasuje wpisywanej nazwy
     const quickItems = Storage.getAdhocQuickItems();
     quickItems.sort((a, b) => (b.usedAt || '').localeCompare(a.usedAt || ''));
 
@@ -3790,6 +3811,7 @@ const UI = (() => {
     `;
 
     const input = document.getElementById('adhocNameInput');
+    input.value = typedName;
     const addBtn = document.getElementById('adhocAddBtn');
 
     function addAdhocFromInput() {
