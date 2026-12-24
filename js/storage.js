@@ -25,6 +25,7 @@ const Storage = (() => {
   // kod błędu STORAGE_FULL, który app.js pokazuje jako komunikat (zamiast cichej porażki).
   // Wyjątek przerywa akcję przed zmianą stanu — nic nie zapisuje się połowicznie.
   function setJSON(key, value) {
+    suppFatByDate = null;
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch (e) {
@@ -166,12 +167,22 @@ const Storage = (() => {
 
   // Tłuszcz z odhaczonych dawek suplementów z fatPerDose (oleje) — 9 kcal/g.
   // ponytail: usunięty suplement (nagrobek bez fatPerDose) przestaje się liczyć także wstecz
+  // Sumy wszystkich dni liczymy raz i trzymamy w pamięci: Dziennik pyta o setki dni, a parsowanie całego
+  // logu przy każdym zajmowało większość czasu rysowania. Kasuje je każdy zapis (setJSON) i czyszczenie
+  // danych, a zapis z drugiej karty — zdarzenie storage.
+  let suppFatByDate = null;
+  globalThis.addEventListener?.('storage', () => { suppFatByDate = null; });
+
   function getSupplementFat(date) {
-    const oily = getSupplements().filter((s) => Number(s.fatPerDose) > 0);
-    if (!oily.length) return 0;
-    const log = getRawSupplementLog();
-    return oily.reduce((sum, s) =>
-      sum + Number(s.fatPerDose) * getSupplementTimes(log[supplementLogKey(date, s.id)]).length, 0);
+    if (!suppFatByDate) {
+      suppFatByDate = {};
+      const oily = new Map(getSupplements().filter((s) => Number(s.fatPerDose) > 0).map((s) => [s.id, Number(s.fatPerDose)]));
+      Object.entries(oily.size ? getRawSupplementLog() : {}).forEach(([key, rec]) => {
+        const fat = oily.get(key.slice(12)); // klucz: "YYYY-MM-DD__id"
+        if (fat) suppFatByDate[key.slice(0, 10)] = (suppFatByDate[key.slice(0, 10)] || 0) + fat * getSupplementTimes(rec).length;
+      });
+    }
+    return suppFatByDate[date] || 0;
   }
 
   function getDailySummary(date) {
@@ -1142,6 +1153,7 @@ const Storage = (() => {
       }
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
+    suppFatByDate = null;
   }
 
   return {
