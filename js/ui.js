@@ -2892,7 +2892,7 @@ const UI = (() => {
     if (Barcode.isSupported()) {
       video.style.display = '';
       Barcode.startCamera(video)
-        .then(() => Barcode.startDetection(video, onBarcodeDetected))
+        .then((ready) => { if (ready) Barcode.startDetection(video, onBarcodeDetected); })
         .catch(() => {
           video.style.display = 'none';
           statusEl.textContent = 'Brak dostępu do aparatu. Wpisz kod ręcznie poniżej.';

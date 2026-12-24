@@ -727,7 +727,7 @@ const Recipes = (() => {
     if (Barcode.isSupported()) {
       video.style.display = '';
       Barcode.startCamera(video)
-        .then(() => Barcode.startDetection(video, onIngredientBarcodeDetected))
+        .then((ready) => { if (ready) Barcode.startDetection(video, onIngredientBarcodeDetected); })
         .catch(() => {
           video.style.display = 'none';
           statusEl.textContent = 'Brak dostępu do aparatu. Wpisz kod ręcznie poniżej.';

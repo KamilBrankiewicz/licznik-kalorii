@@ -1,5 +1,6 @@
 const Barcode = (() => {
   let stream = null;
+  let session = 0; // stop() podbija — zgoda na aparat może przyjść już po zamknięciu skanera
   let timerId = null;
   let scanning = false;
 
@@ -7,15 +8,25 @@ const Barcode = (() => {
     return 'BarcodeDetector' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   }
 
+  // Zwraca false, gdy skaner zamknięto, zanim aparat się włączył
   async function startCamera(videoEl) {
-    if (stream) return;
+    if (stream) return true;
+    const started = session;
+    let opened;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
     } catch (e) {
+      if (started !== session) return false;
       throw new Error('CAMERA_DENIED');
     }
+    if (started !== session) {
+      opened.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+    stream = opened;
     videoEl.srcObject = stream;
     await videoEl.play().catch(() => {});
+    return started === session;
   }
 
   function startDetection(videoEl, onDetected) {
@@ -47,6 +58,7 @@ const Barcode = (() => {
   }
 
   function stop() {
+    session++;
     pauseDetection();
     if (stream) {
       stream.getTracks().forEach((t) => t.stop());
