@@ -15,6 +15,12 @@ Format wpisu — nowe na górze:
 
 ---
 
+## [w toku] 2026-12-24 — Poprawne liczby i szybszy Dziennik (v87)
+**Co:** zmiana gramatury przelicza kcal i makra także dla produktów z „Ostatnich”, „Ulubionych” i podpowiedzi oraz po zdjęciu, zrzucie i głosie. Wartości jednego produktu nie przechodzą na drugi (wpis i składnik przepisu). Wynik AI lub kodu kreskowego nie trafia do okna, które w międzyczasie zamknięto albo otwarto dla czegoś innego, a raport dnia zapisuje się pod dniem, dla którego go zlecono. Edycja otwarta przed północą zapisuje się pod swoim dniem. „Zapisz” w Ustawieniach nie cofa celów, które w trakcie przyszły z chmury. Dziennik i Historia rysują się szybko także z suplementem mającym „Tłuszcz na dawkę”.
+**Dlaczego:** błędy z analizy aplikacji z 2026-12-24 — zapisywały się złe liczby, a Dziennik zwalniał z każdym miesiącem danych (400 dni: 285 ms → 4 ms na komputerze).
+**Pliki:** `js/ui.js`, `js/recipes.js`, `js/storage.js`, `sw.js`, `index.html`, `docs/MAINTENANCE.md`, `PLAN.md`.
+**Uwagi:** `per100gOf` pomija zapisany skład na 100 g, który nie daje kcal wpisu — tak naprawiają się też stare wpisy z cudzym składem (przy edycji lub ponownym wyborze). Każdy handler z zapytaniem w oknie bierze `formGuard` przed zapytaniem i sprawdza go po nim. Sumy tłuszczu z suplementów są w pamięci (`suppFatByDate`), kasuje je każdy `setJSON` — zapis kolekcji z pominięciem `setJSON` pokazałby stare sumy.
+
 ## [w toku] 2026-12-19 — Jakość masy / redukcji (v86)
 **Co:** sekcja na karcie wagi (zakładki „Waga” i „Tłuszcz kg”): zmiana wagi podzielona na tłuszcz i resztę z krótką oceną, osobno dla InBody i wagi domowej, oraz zmiana pasa.
 **Dlaczego:** sama zmiana kg nie mówi, czy masa lub redukcja idzie w dobrą stronę; dane trzeba było porównywać ręcznie.

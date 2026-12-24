@@ -33,6 +33,8 @@ jedynym zabezpieczeniem przed regresją.
       `pushMetaToCloud(nazwa)` po każdym zapisie, obsługa w eksporcie/imporcie JSON.
 - [ ] Nowe wywołanie Gemini → przez `requestGemini`/`callGemini` w `ocr.js` (koszt liczy się sam),
       sukces przez `UI.showAiToast`, błąd przez `UI.showAiError`/`UI.aiErrorText`.
+- [ ] Zapytanie wypełniające okno (AI, kod kreskowy) → `formGuard` przed `await`, sprawdzenie po nim i w `catch`
+      (okno mogło zostać zamknięte lub otwarte dla innego rekordu). Datę dnia zapamiętaj przed `await`.
 
 ## C. Przed uznaniem zadania za zrobione
 
