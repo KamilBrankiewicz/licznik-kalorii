@@ -14,8 +14,9 @@ Konsekwencje tych założeń — trzymaj się ich przy każdej decyzji:
   wyłącznie do synchronizacji między urządzeniami tego samego użytkownika.
 - Nie ma bundlera, frameworka, npm-owych zależności ani kroku budowania. Pliki, które są
   w repo, to dokładnie te pliki, które trafiają do przeglądarki.
-- Nie ma testów automatycznych. Weryfikacja jest ręczna, w przeglądarce — dlatego
-  checklista w `docs/MAINTENANCE.md` jest obowiązkowa, a nie opcjonalna.
+- Nie ma testów automatycznych poza jednym skryptem reguł danych (`node tools/check_dane.js`:
+  scalanie, nagrobki, eksport/import). Nie dodawaj frameworka testowego ani kolejnych plików testów.
+  Resztę weryfikujesz ręcznie w przeglądarce wg `docs/MAINTENANCE.md`, w zakresie zależnym od ryzyka zmiany.
 - Nie ma wielojęzyczności i nie należy jej dodawać. Wszystkie stringi UI po polsku,
   inline w kodzie.
 
@@ -37,6 +38,7 @@ js/barcode.js       # BarcodeDetector + Open Food Facts
 js/firebase-sync.js # push/pull do Firestore + logowanie Google
 sw.js               # service worker
 manifest.json, icons/
+tools/              # skrypty poza aplikacją: check_dane.js (reguły danych), push_waga.py (import z wagi)
 ```
 
 **Podział odpowiedzialności jest twardy.** `app.js` nigdy nie zawiera logiki — tylko
@@ -110,8 +112,14 @@ Pełny opis w [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Wszystkie cztery mogą zawieść (brak sieci, brak uprawnień, brak wsparcia przeglądarki).
 Każda ścieżka musi mieć czytelny polski komunikat błędu, nie cichy `catch`.
 
+## Jak pracujemy
+
+- **Większe zadanie z etapami:** osobny branch, każdy etap przetestowany i zapisany osobnym commitem,
+  jeden raport na końcu. Merge do `master` (czyli wdrożenie na telefon) robi wyłącznie użytkownik.
+- **Zakres:** rób to, o co poproszono. Inne zauważone problemy wypisz na końcu i zostaw bez zmian.
+- **Testy:** nie powtarzaj tych, które przeszły, jeśli nie zmienił się kod, którego dotyczą.
+
 ## Zanim uznasz zadanie za skończone
 
-Przejdź checklistę z [docs/MAINTENANCE.md](docs/MAINTENANCE.md). Minimum przy każdej zmianie:
-bump `CACHE_NAME`, test w przeglądarce (dodanie wpisu + przeładowanie + sprawdzenie że dane
-przetrwały), aktualizacja `docs/CHANGELOG.md` i sekcji „Stan realizacji" w `PLAN.md`.
+Przejdź checklistę z [docs/MAINTENANCE.md](docs/MAINTENANCE.md) w zakresie z tabeli „Ile testować”.
+Minimum przy każdej zmianie JS/CSS/HTML: bump `CACHE_NAME`, sprawdzenie zmienionego widoku w przeglądarce, aktualizacja `docs/CHANGELOG.md` i sekcji „Stan realizacji" w `PLAN.md`.

@@ -315,7 +315,7 @@ API, tylko nagrania audio (`MediaRecorder`) + transkrypcji Gemini.
 Nie są to braki do „naprawienia" — to decyzje projektowe:
 - brak realtime sync (sync przy logowaniu i zapisie wystarcza),
 - brak wielojęzyczności,
-- brak testów automatycznych (weryfikacja ręczna wg checklisty),
+- brak testów automatycznych poza `tools/check_dane.js` (reguły danych); resztę sprawdza ręczna checklista,
 - brak paginacji historii (skala jednego użytkownika),
 - nagrobki nigdy nie są usuwane.
 

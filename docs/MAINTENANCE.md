@@ -1,7 +1,17 @@
 # Utrzymanie i wdrażanie zmian
 
-Checklista obowiązkowa. W projekcie nie ma testów automatycznych ani CI — ta lista jest
-jedynym zabezpieczeniem przed regresją.
+W projekcie nie ma CI ani testów automatycznych poza `node tools/check_dane.js` (reguły danych),
+więc przed regresją chroni głównie ta lista.
+
+## Ile testować — wg ryzyka zmiany
+
+| Zmiana | Zakres |
+|---|---|
+| Tekst w UI, CSS | C1; zmieniony widok raz, na ~375 px, konsola bez błędów; przy CSS oba motywy |
+| Funkcja, formularz, obliczenia | C1; ścieżka szczęśliwa i trwałość; pasujące punkty C3; regresja rdzenia raz, na końcu |
+| Storage, model danych, sync, import, `sw.js` | cała sekcja C, z `node tools/check_dane.js` |
+
+Sekcje C4 (dokumentacja) i C5 (commit) obowiązują zawsze. W razie wątpliwości wybierz wyższy poziom.
 
 ## A. Przed napisaniem kodu
 
@@ -58,7 +68,7 @@ i sprawdź:
 - [ ] Konsola bez błędów przy starcie i podczas korzystania z nowej funkcji.
 - [ ] **Ścieżka szczęśliwa** nowej funkcji działa.
 - [ ] **Trwałość:** dodaj wpis → F5 → wpis nadal jest, sumy się zgadzają.
-- [ ] **Regresja rdzenia** (zawsze, niezależnie od zakresu zmiany):
+- [ ] **Regresja rdzenia** (raz, na końcu; pomijasz tylko przy zmianie samego tekstu lub CSS):
       dodanie wpisu ręcznie, edycja wpisu, usunięcie wpisu, przełączenie dnia
       (‹ ›), przełączenie widoków (Dziennik / Historia / Ustawienia).
 - [ ] **Widok mobilny** — DevTools ~375 px. Aplikacja jest mobile-first, to główny scenariusz.
@@ -70,6 +80,7 @@ i sprawdź:
 ### C3. Testy zależne od zakresu zmiany
 
 Zmiana w **modelu danych / storage**:
+- [ ] `node tools/check_dane.js` przechodzi. Nowa kolekcja → nowy wiersz w `COLLECTIONS` w tym skrypcie.
 - [ ] Otwórz aplikację z danymi sprzed zmiany (nie czyść localStorage) — stare wpisy renderują się poprawnie.
 - [ ] Eksport JSON → import JSON (UI ma tylko tryb „scal"; `Storage.importData(data, 'replace')` jest dostępny z konsoli) → dane spójne.
 - [ ] Nowa kolekcja → także w `sanitizeImport` i `Storage.tombstoneAll` (inaczej import jej nie wczyta, a „wyczyść w chmurze” jej nie usunie).

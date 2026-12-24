@@ -21,6 +21,12 @@ Format wpisu — nowe na górze:
 **Pliki:** `js/ui.js`, `js/recipes.js`, `js/storage.js`, `sw.js`, `index.html`, `docs/MAINTENANCE.md`, `PLAN.md`.
 **Uwagi:** `per100gOf` pomija zapisany skład na 100 g, który nie daje kcal wpisu — tak naprawiają się też stare wpisy z cudzym składem (przy edycji lub ponownym wyborze). Każdy handler z zapytaniem w oknie bierze `formGuard` przed zapytaniem i sprawdza go po nim. Sumy tłuszczu z suplementów są w pamięci (`suppFatByDate`), kasuje je każdy `setJSON` — zapis kolekcji z pominięciem `setJSON` pokazałby stare sumy.
 
+## [w toku] 2026-12-23 — Skrypt reguł danych i testy zależne od ryzyka
+**Co:** `node tools/check_dane.js` sprawdza scalanie, nagrobki oraz eksport/import wszystkich kolekcji. Zakres ręcznych testów zależy teraz od ryzyka zmiany. Aplikacja bez zmian, więc bez bumpu wersji.
+**Dlaczego:** błąd w tych regułach kasuje dane, a ręcznie sprawdza się je najdłużej; pełna regresja przy zmianie jednego napisu była stratą czasu.
+**Pliki:** `tools/check_dane.js`, `CLAUDE.md`, `docs/MAINTENANCE.md`, `docs/ARCHITECTURE.md`, `PLAN.md`.
+**Uwagi:** jeden plik, bez npm i frameworka. Porównuje listę kolekcji w eksporcie z tabelą `META` w `ui.js`, więc zapomniana kolekcja od razu daje błąd. Nie sprawdza Firestore, UI ani service workera.
+
 ## [w toku] 2026-12-19 — Jakość masy / redukcji (v86)
 **Co:** sekcja na karcie wagi (zakładki „Waga” i „Tłuszcz kg”): zmiana wagi podzielona na tłuszcz i resztę z krótką oceną, osobno dla InBody i wagi domowej, oraz zmiana pasa.
 **Dlaczego:** sama zmiana kg nie mówi, czy masa lub redukcja idzie w dobrą stronę; dane trzeba było porównywać ręcznie.
@@ -1067,5 +1073,6 @@ Nie wracaj do tych tematów bez wyraźnej prośby użytkownika:
 | Realtime sync (`onSnapshot`) | sync przy logowaniu i zapisie wystarcza, mniej zapytań do darmowego tieru |
 | Framework / bundler / npm | zero kroku budowania to celowa decyzja, deploy = `git push` |
 | Backend własny | koszt; Firebase w darmowym tierze pokrywa potrzeby |
-| Testy automatyczne | koszt utrzymania większy niż zysk przy tej skali; zamiast tego checklista ręczna |
+| Testy automatyczne (framework, testy UI) | koszt utrzymania większy niż zysk przy tej skali; wyjątek od 2026-12-23: jeden skrypt `tools/check_dane.js` |
+| Osobna PWA z dziennikiem treningowym | dziennik działa jako artefakt Claude („Dziennik siłowni”) z własną bazą i kolejką offline (decyzja 2026-12-23) |
 | Czyszczenie nagrobków | rozmiar pomijalny, ryzyko regresji synca realne |

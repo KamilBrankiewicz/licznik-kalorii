@@ -87,6 +87,7 @@
   - v81: obwód pasa — pole w Dzienniku i zakładka na karcie wagi
   - v81: osobna historia InBody na karcie wagi (zakresy 90 dni/rok/wszystko, odczyt wydruku ze zdjęcia)
   - v80: karta wagi ze średnią 7-dniową, tempem i szacowanym zapotrzebowaniem kcal z 28 dni
+  - 2026-12-23: skrypt `tools/check_dane.js` — sprawdza scalanie, nagrobki i eksport/import (`node tools/check_dane.js`)
   - 2026-12-19: skrypt `tools/push_waga.py` — import wagi/SMM/PBF z Xiaomi S400 przez WSL do `meta/weights` (konfiguracja konta i harmonogram po stronie użytkownika)
 
 **Pozostało (świadomie odłożone):**
