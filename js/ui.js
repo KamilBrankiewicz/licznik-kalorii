@@ -2,6 +2,7 @@ const UI = (() => {
   const toDateStr = Storage.localDateStr;
   let currentDate = toDateStr(new Date());
   let editingEntryId = null;
+  let editingEntryDate = null; // dzień edytowanego wpisu — currentDate może się zmienić o północy przy otwartym oknie
   let pendingSource = 'manual';
   let pendingPer100g = null;
   let pendingMeal = 'przekaska';
@@ -1908,21 +1909,38 @@ const UI = (() => {
     renderDiary();
   }
 
+  const SETTING_FIELDS = {
+    settingKcalGoal: 'kcalGoal',
+    settingProteinGoal: 'proteinGoal',
+    settingCarbsGoal: 'carbsGoal',
+    settingFatGoal: 'fatGoal',
+    settingFiberGoal: 'fiberGoal',
+    settingTargetPace: 'targetPace',
+    settingGoalWeight: 'goalWeight',
+    settingApiKey: 'geminiApiKey',
+    settingHealthProfile: 'healthProfile',
+    settingPartnerUid: 'partnerUid'
+  };
+  const shownSettings = {}; // wartości wpisane do pól przez aplikację; inna wartość pola = zmienił ją użytkownik
+
+  // keepEdits: ustawienia przyszły z chmury przy otwartym formularzu — odświeżamy tylko pola, których
+  // użytkownik nie zmienia. Bez tego „Zapisz” odsyłało do chmury stare cele.
+  function fillSettingsFields(keepEdits) {
+    const s = Storage.getSettings();
+    Object.entries(SETTING_FIELDS).forEach(([id, key]) => {
+      const el = document.getElementById(id);
+      if (keepEdits && el.value !== shownSettings[id]) return;
+      el.value = key === 'goalWeight' ? s.goalWeight || '' : s[key] ?? '';
+      shownSettings[id] = el.value;
+    });
+    renderGoalModeSelect();
+  }
+
   function renderSettings() {
     const s = Storage.getSettings();
     renderThemeSelect();
-    renderGoalModeSelect();
-    document.getElementById('settingKcalGoal').value = s.kcalGoal;
-    document.getElementById('settingProteinGoal').value = s.proteinGoal;
-    document.getElementById('settingCarbsGoal').value = s.carbsGoal;
-    document.getElementById('settingFatGoal').value = s.fatGoal;
-    document.getElementById('settingFiberGoal').value = s.fiberGoal;
-    document.getElementById('settingTargetPace').value = s.targetPace;
-    document.getElementById('settingGoalWeight').value = s.goalWeight || '';
-    document.getElementById('settingApiKey').value = s.geminiApiKey;
-    document.getElementById('settingHealthProfile').value = s.healthProfile || '';
+    fillSettingsFields();
     document.getElementById('firebaseConfigInput').value = s.firebaseConfig || '';
-    document.getElementById('settingPartnerUid').value = s.partnerUid || '';
     document.getElementById('settingsToast').textContent = '';
     const usage = Storage.getGeminiUsage();
     document.getElementById('geminiUsageInfo').textContent = usage.calls
@@ -2121,6 +2139,7 @@ const UI = (() => {
     const remoteTs = (remote && remote.updatedAt) || '';
     if (remote && (remoteTs > localTs || !localTs)) {
       Storage.saveSettings({ ...local, ...remote, firebaseConfig: local.firebaseConfig });
+      fillSettingsFields(true);
     } else if (!remote || localTs > remoteTs) {
       await FirebaseSync.pushMeta('settings', settingsForCloud(local));
     }
@@ -2237,6 +2256,7 @@ const UI = (() => {
     };
     settings.goalHistory = nextGoalHistory(prevSettings, settings);
     Storage.saveSettings(settings);
+    fillSettingsFields();
     document.getElementById('settingsToast').textContent = 'Zapisano ✓';
     renderDiary();
     pushSettingsToCloud(prevSettings, settings);
@@ -2248,6 +2268,7 @@ const UI = (() => {
     const prev = Storage.getSettings();
     const settings = { ...prev, partnerUid, updatedAt: new Date().toISOString() };
     Storage.saveSettings(settings);
+    shownSettings.settingPartnerUid = partnerUid;
     pushSettingsToCloud(prev, settings);
     showToast(partnerUid ? 'Zapisano UID partnera' : 'Usunięto UID partnera');
   }
@@ -2266,7 +2287,7 @@ const UI = (() => {
       if (newer && 'goalHistory' in changes) out.goalHistory = nextGoalHistory(remote, out);
       if (!sameData(out, local)) {
         Storage.saveSettings(out);
-        renderSettings();
+        fillSettingsFields(true);
         renderCurrentDayView();
       }
       await FirebaseSync.pushMeta('settings', settingsForCloud(out));
@@ -2534,6 +2555,7 @@ const UI = (() => {
 
     const entry = entryId ? Storage.getEntries(currentDate).find((e) => e.id === entryId) : null;
     editingEntryId = entry ? entryId : null;
+    editingEntryDate = entry ? currentDate : null;
 
     document.getElementById('entryModalTitle').textContent = entry ? 'Edytuj posiłek' : 'Dodaj posiłek';
     document.getElementById('entryName').value = entry ? entry.name || '' : '';
@@ -2618,13 +2640,17 @@ const UI = (() => {
       per100g: pendingPer100g
     };
 
-    if (editingEntryId) {
-      Storage.updateEntry(currentDate, editingEntryId, entryData);
+    const date = editingEntryId ? editingEntryDate : currentDate;
+    if (!editingEntryId) {
+      Storage.addEntry(date, entryData);
+    } else if (Storage.getEntries(date).some((e) => e.id === editingEntryId)) {
+      Storage.updateEntry(date, editingEntryId, entryData);
     } else {
-      Storage.addEntry(currentDate, entryData);
+      errorEl.textContent = 'Nie zapisano — ten wpis został w międzyczasie usunięty na innym urządzeniu.';
+      return;
     }
 
-    pushDayToCloud(currentDate);
+    pushDayToCloud(date);
     closeEntryModal();
     renderDiary();
     showToast(editingEntryId ? 'Zapisano zmiany' : 'Dodano posiłek');
