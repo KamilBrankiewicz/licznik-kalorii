@@ -2510,7 +2510,20 @@ const UI = (() => {
     };
   }
 
+  // Odpowiedź AI lub bazy kodów może przyjść, gdy okno już zamknięto albo otwarto dla innego rekordu.
+  // Otwarcie i zamknięcie okna podbija jego licznik; handler bierze formGuard przed zapytaniem, a po nim
+  // sprawdza, czy to wciąż ten sam formularz. Spóźniony wynik pomijamy — zamknięcie okna to rezygnacja.
+  const formSessions = {};
+  function bumpForm(form) {
+    formSessions[form] = (formSessions[form] || 0) + 1;
+  }
+  function formGuard(form) {
+    const session = formSessions[form];
+    return () => session === formSessions[form];
+  }
+
   function openEntryModal(entryId) {
+    bumpForm('entry');
     document.getElementById('entryFormError').textContent = '';
     document.getElementById('scanError').textContent = '';
     document.getElementById('scanStatus').textContent = '';
@@ -2572,6 +2585,7 @@ const UI = (() => {
   }
 
   function closeEntryModal() {
+    bumpForm('entry');
     document.getElementById('entryModalOverlay').classList.remove('active');
   }
 
@@ -2683,9 +2697,11 @@ const UI = (() => {
     const errorEl = document.getElementById('scanError');
     errorEl.textContent = '';
     statusEl.textContent = 'Analizuję etykietę...';
+    const isCurrent = formGuard('entry');
 
     try {
       const result = await Ocr.analyzeLabel(file, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
 
       if (!result.per100g && !result.perServing) throw new Error('NOT_RECOGNIZED');
@@ -2704,6 +2720,7 @@ const UI = (() => {
       }
       showAiToast('Rozpoznano etykietę — sprawdź wartości');
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showAiError(err, errorEl, {
         notRecognized: 'Nie rozpoznano etykiety. Wpisz wartości ręcznie.',
@@ -2719,13 +2736,16 @@ const UI = (() => {
     const errorEl = document.getElementById('scanError');
     errorEl.textContent = '';
     statusEl.textContent = 'Analizuję zrzut ekranu...';
+    const isCurrent = formGuard('entry');
 
     try {
       const result = await Ocr.analyzeScreenshot(file, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       fillFormFromAnalysis(result);
       showAiToast('Rozpoznano dane ze zrzutu ekranu — sprawdź wartości');
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showAiError(err, errorEl, {
         notRecognized: 'Nie rozpoznano danych na zrzucie ekranu. Wpisz wartości ręcznie.',
@@ -2741,13 +2761,16 @@ const UI = (() => {
     const errorEl = document.getElementById('scanError');
     errorEl.textContent = '';
     statusEl.textContent = 'Analizuję zdjęcie posiłku...';
+    const isCurrent = formGuard('entry');
 
     try {
       const result = await Ocr.analyzeMealPhoto(file, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       fillFormFromAnalysis(result);
       showAiToast('Oszacowano wartości ze zdjęcia — sprawdź i popraw');
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showAiError(err, errorEl, {
         notRecognized: 'Nie rozpoznano jedzenia na zdjęciu. Wpisz wartości ręcznie.',
@@ -2793,7 +2816,9 @@ const UI = (() => {
 
   // Skaner służy dwóm formularzom (wpis i składnik przepisu) — tu jedno miejsce, które wie, dokąd wrócić
   function cancelBarcode() {
-    if (!Recipes.cancelIngredientBarcode()) closeBarcodeScanner();
+    if (Recipes.cancelIngredientBarcode()) return;
+    closeBarcodeScanner();
+    bumpForm('entry'); // szukany właśnie kod nie wypełni już formularza
   }
 
   function submitManualBarcode(code) {
@@ -2822,9 +2847,11 @@ const UI = (() => {
 
     Barcode.pauseDetection();
     statusEl.textContent = `Szukam produktu (${code.trim()})...`;
+    const isCurrent = formGuard('entry');
 
     try {
       const product = await Barcode.fetchProduct(code.trim());
+      if (!isCurrent()) return;
       closeBarcodeScanner();
       pendingSource = 'barcode';
       if (product.name) document.getElementById('entryName').value = product.name;
@@ -2835,6 +2862,7 @@ const UI = (() => {
       recalcFromPer100g();
       showToast('Znaleziono produkt — sprawdź wartości');
     } catch (err) {
+      if (!isCurrent()) return;
       if (err.message === 'PRODUCT_NOT_FOUND') {
         statusEl.textContent = 'Nie znaleziono produktu w bazie Open Food Facts.';
       } else if (err.message === 'NO_NUTRIMENTS') {
@@ -2862,15 +2890,18 @@ const UI = (() => {
     }
 
     statusEl.textContent = 'Słucham... powiedz co zjadłeś';
+    const isCurrent = formGuard('entry');
 
     let transcript;
     try {
       transcript = await Voice.listenOnce();
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       errorEl.textContent = voiceErrorText(err);
       return;
     }
+    if (!isCurrent()) return;
 
     pendingSource = 'voice';
     statusEl.textContent = `Rozpoznano: „${transcript}” — analizuję...`;
@@ -2878,10 +2909,12 @@ const UI = (() => {
 
     try {
       const result = await Ocr.analyzeVoiceEntry(transcript, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       fillFormFromAnalysis(result);
       showAiToast('Rozpoznano posiłek — sprawdź wartości');
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showAiError(err, errorEl, {
         notRecognized: 'Nie rozpoznano jedzenia w wypowiedzi. Wpisz wartości ręcznie.',
@@ -3111,6 +3144,7 @@ const UI = (() => {
   }
 
   function openSupplementModal(suppId) {
+    bumpForm('supplement');
     editingSuppId = suppId || null;
     const supp = editingSuppId ? Storage.getSupplements().find((s) => s.id === editingSuppId) : null;
     document.getElementById('suppModalTitle').textContent = supp ? 'Edytuj suplement' : 'Nowy suplement';
@@ -3165,6 +3199,7 @@ const UI = (() => {
   }
 
   function closeSupplementModal() {
+    bumpForm('supplement');
     document.getElementById('suppModalOverlay').classList.remove('active');
   }
 
@@ -3276,14 +3311,17 @@ const UI = (() => {
     errorEl.textContent = '';
     statusEl.textContent = 'Analizuję etykietę...';
     setSuppAiButtonsDisabled(true);
+    const isCurrent = formGuard('supplement');
 
     try {
       const result = await Ocr.analyzeSupplementLabel(file, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       fillSuppFormFromAiResult(result);
       pendingSuppSource = 'photo';
       showAiToast('Rozpoznano etykietę — sprawdź dane');
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showSuppAiError(err);
     } finally {
@@ -3301,14 +3339,17 @@ const UI = (() => {
     const settings = Storage.getSettings();
     statusEl.textContent = 'Szukam produktu...';
     setSuppAiButtonsDisabled(true);
+    const isCurrent = formGuard('supplement');
 
     try {
       const result = await Ocr.lookupSupplementByName(name, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       fillSuppFormFromAiResult(result);
       pendingSuppSource = 'ai';
       showAiToast('Znaleziono produkt — sprawdź dane');
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showSuppAiError(err);
     } finally {
@@ -3889,7 +3930,7 @@ const UI = (() => {
       }
 
       Storage.saveSupplementAnalysis(scope, payload.startDate, payload.endDate, parsed);
-      pushMetaToCloud('supplementAnalyses');
+      pushMetaToCloud('supplementAnalyses', `${scope}__${payload.endDate}`);
       statusEl.textContent = '';
       renderSupplementAnalysesSection();
       showAiToast('Zapisano raport');
@@ -4236,7 +4277,7 @@ const UI = (() => {
       );
 
       Storage.saveDietAnalysis(scope, payload.startDate, payload.endDate, parsed);
-      pushMetaToCloud('dietAnalyses');
+      pushMetaToCloud('dietAnalyses', `${scope}__${payload.endDate}`);
       statusEl.textContent = '';
       renderDietAnalysesSection();
       showAiToast('Zapisano raport');
@@ -4408,7 +4449,8 @@ const UI = (() => {
     const goal = Storage.getGoals().find((g) => g.id === goalId);
     if (!goal) return;
 
-    const entries = Storage.getEntries(currentDate).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    const date = currentDate; // w trakcie analizy użytkownik może przejść na inny dzień
+    const entries = Storage.getEntries(date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
     const errorEl = document.getElementById('analysisGoalPickerError');
     const statusEl = document.getElementById('analysisGoalPickerStatus');
     errorEl.textContent = '';
@@ -4435,15 +4477,17 @@ const UI = (() => {
     statusEl.textContent = 'Analizuję dzień...';
 
     try {
-      const result = await Ocr.analyzeDayAgainstGoal(currentDate, mealsForPrompt, goal.systemPrompt, healthProfile, apiKey,
-        currentDate === toDateStr(new Date()));
-      Storage.saveDailyAnalysis(currentDate, goal.id, goal.name, result);
-      pushMetaToCloud('dailyAnalyses');
+      const result = await Ocr.analyzeDayAgainstGoal(date, mealsForPrompt, goal.systemPrompt, healthProfile, apiKey,
+        date === toDateStr(new Date()));
+      Storage.saveDailyAnalysis(date, goal.id, goal.name, result);
+      pushMetaToCloud('dailyAnalyses', date);
+      showAiToast('Zapisano raport');
+      if (date !== currentDate) return; // okno może być już otwarte dla innego dnia
       statusEl.textContent = '';
       closeGoalPickerModal();
       renderDailyAnalysesSection();
-      showAiToast('Zapisano raport');
     } catch (e) {
+      if (date !== currentDate) return;
       statusEl.textContent = '';
       errorEl.textContent = analysisErrorMessage(e.message);
     }
@@ -4865,6 +4909,8 @@ const UI = (() => {
     initFirebase,
     recalcFromPer100g,
     per100gOf,
+    bumpForm,
+    formGuard,
     clearPendingPer100g,
     autofillFromName,
     searchProducts,

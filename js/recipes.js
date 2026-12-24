@@ -95,6 +95,7 @@ const Recipes = (() => {
   }
 
   function openRecipeModal(recipeId) {
+    UI.bumpForm('recipe');
     editingRecipeId = recipeId || null;
     const recipe = recipeId ? Storage.getRecipeById(recipeId) : null;
 
@@ -114,6 +115,7 @@ const Recipes = (() => {
   }
 
   function closeRecipeModal() {
+    UI.bumpForm('recipe');
     stopRecipeVoiceIfActive();
     document.getElementById('recipeModalOverlay').classList.remove('active');
   }
@@ -199,12 +201,15 @@ const Recipes = (() => {
     if (!settings) return;
 
     statusEl.textContent = 'Analizuję przepis...';
+    const isCurrent = UI.formGuard('recipe');
 
     try {
       const result = await Ocr.analyzeRecipeText(text, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       applyParsedRecipe(result);
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showRecipeAiError(err, errorEl);
     }
@@ -287,10 +292,12 @@ const Recipes = (() => {
     recipeAudioRecorder = null;
     setRecipeVoiceUiState('idle');
     statusEl.textContent = 'Przepisuję nagranie...';
+    const isCurrent = UI.formGuard('recipe');
 
     try {
       const blob = await recorder.stopAndGetBlob();
       const transcript = await Ocr.transcribeAudio(blob, settings.geminiApiKey);
+      if (!isCurrent()) return;
       const textarea = document.getElementById('recipeTextInput');
       const baseText = textarea.value.trim();
       textarea.value = baseText ? `${baseText} ${transcript}`.trim() : transcript;
@@ -298,6 +305,7 @@ const Recipes = (() => {
       statusEl.textContent = 'Dodano przepisany tekst — sprawdź go i kliknij „Przeanalizuj przepis".'
         + (usage ? ` (${UI.formatUsage(usage)})` : '');
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       errorEl.textContent = UI.aiErrorText(err, { failed: 'Nie udało się przepisać nagrania. Spróbuj ponownie.' });
     }
@@ -321,12 +329,15 @@ const Recipes = (() => {
     if (!settings) return;
 
     statusEl.textContent = 'Analizuję zrzut ekranu przepisu...';
+    const isCurrent = UI.formGuard('recipe');
 
     try {
       const result = await Ocr.analyzeRecipeImage(file, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       applyParsedRecipe(result);
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showRecipeAiError(err, errorEl);
     }
@@ -335,6 +346,7 @@ const Recipes = (() => {
   // ── Składnik do przepisu ──
 
   function openIngredientModal(editIdx) {
+    UI.bumpForm('ingredient');
     ingredientEditIndex = editIdx != null ? editIdx : null;
     const ing = editIdx != null ? recipeIngredients[editIdx] : null;
     document.getElementById('ingredientModalTitle').textContent = ing ? 'Edytuj składnik' : 'Dodaj składnik';
@@ -361,6 +373,7 @@ const Recipes = (() => {
   }
 
   function closeIngredientModal() {
+    UI.bumpForm('ingredient');
     document.getElementById('ingredientModalOverlay').classList.remove('active');
   }
 
@@ -562,11 +575,13 @@ const Recipes = (() => {
     const errorEl = document.getElementById('ingredientScanError');
     errorEl.textContent = '';
     statusEl.textContent = isPackage ? 'Rozpoznaję produkt...' : 'Analizuję etykietę...';
+    const isCurrent = UI.formGuard('ingredient');
 
     try {
       const result = isPackage
         ? await Ocr.analyzeProductPackage(file, settings.geminiApiKey)
         : await Ocr.analyzeLabel(file, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       if (result.name) document.getElementById('ingredientName').value = result.name;
       if (result.per100g) {
@@ -578,6 +593,7 @@ const Recipes = (() => {
       }
       UI.showAiToast(isPackage ? 'Rozpoznano produkt' : 'Rozpoznano etykietę');
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       UI.showAiError(err, errorEl, { failed: isPackage ? 'Nie rozpoznano produktu.' : 'Nie rozpoznano etykiety.' }, closeIngredientModal);
     }
@@ -600,24 +616,29 @@ const Recipes = (() => {
     }
 
     statusEl.textContent = 'Słucham... powiedz jaki to składnik';
+    const isCurrent = UI.formGuard('ingredient');
 
     let transcript;
     try {
       transcript = await Voice.listenOnce();
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       errorEl.textContent = UI.voiceErrorText(err);
       return;
     }
+    if (!isCurrent()) return;
 
     document.getElementById('ingredientName').value = transcript;
     statusEl.textContent = `Rozpoznano: „${transcript}" — sprawdzam wartości odżywcze...`;
 
     try {
       const result = await Ocr.analyzeIngredientLookup(transcript, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       applyIngredientLookupResult(result);
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showIngredientLookupError(err, errorEl);
     }
@@ -638,12 +659,15 @@ const Recipes = (() => {
     }
 
     statusEl.textContent = `Sprawdzam wartości odżywcze dla „${name}"...`;
+    const isCurrent = UI.formGuard('ingredient');
 
     try {
       const result = await Ocr.analyzeIngredientLookup(name, settings.geminiApiKey);
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       applyIngredientLookupResult(result);
     } catch (err) {
+      if (!isCurrent()) return;
       statusEl.textContent = '';
       showIngredientLookupError(err, errorEl);
     }
@@ -678,6 +702,7 @@ const Recipes = (() => {
   // true = obsłużone (skaner był otwarty dla składnika)
   function cancelIngredientBarcode() {
     if (!ingredientBarcodeActive) return false;
+    UI.bumpForm('ingredient'); // szukany właśnie kod nie wypełni już formularza
     ingredientBarcodeActive = false;
     Barcode.stop();
     document.getElementById('barcodeOverlay').classList.remove('active');
@@ -723,9 +748,11 @@ const Recipes = (() => {
 
     Barcode.pauseDetection();
     statusEl.textContent = `Szukam produktu (${code.trim()})...`;
+    const isCurrent = UI.formGuard('ingredient');
 
     try {
       const product = await Barcode.fetchProduct(code.trim());
+      if (!isCurrent()) return;
       Barcode.stop();
       document.getElementById('barcodeOverlay').classList.remove('active');
       ingredientBarcodeActive = false;
@@ -741,6 +768,7 @@ const Recipes = (() => {
       }
       UI.showToast('Znaleziono produkt');
     } catch (err) {
+      if (!isCurrent()) return;
       if (err.message === 'PRODUCT_NOT_FOUND') {
         statusEl.textContent = 'Nie znaleziono produktu w bazie.';
       } else {
