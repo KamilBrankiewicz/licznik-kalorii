@@ -1,4 +1,5 @@
 const CACHE_NAME = 'licznik-kalorii-v87';
+const NAVIGATION_TIMEOUT_MS = 3000;
 const APP_SHELL = [
   './',
   './index.html',
@@ -38,16 +39,18 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  // Nawigacja: network-first, żeby nowa wersja index.html trafiała do użytkownika od razu
+  // Nawigacja: network-first, żeby nowa wersja index.html trafiała do użytkownika od razu. Kopia z cache,
+  // gdy nie ma sieci, serwer zwraca błąd albo nie odpowiada w NAVIGATION_TIMEOUT_MS (słaby zasięg).
+  // Odpowiedzi celowo nie zapisujemy: kopia pochodzi z instalacji tej wersji, więc pasuje do jej JS,
+  // a strona błędu serwera nie może jej nadpisać.
   if (event.request.mode === 'navigate') {
+    const network = fetch(event.request);
+    const timeout = new Promise((resolve) => setTimeout(resolve, NAVIGATION_TIMEOUT_MS));
     event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          return response;
-        })
-        .catch(() => caches.match('./index.html'))
+      Promise.race([network, timeout]).catch(() => null).then(async (response) => {
+        const usable = response && (response.ok || response.type === 'opaqueredirect'); // przekierowanie obsłuży przeglądarka
+        return usable ? response : (await caches.match('./index.html')) || response || network;
+      })
     );
     return;
   }
