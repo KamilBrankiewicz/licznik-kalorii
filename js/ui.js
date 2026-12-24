@@ -2310,7 +2310,7 @@ const UI = (() => {
     document.getElementById('entryCarbs').value = p.carbs || '';
     document.getElementById('entryFat').value = p.fat || '';
     document.getElementById('entryFiber').value = p.fiber || '';
-    pendingPer100g = p.per100g || null;
+    pendingPer100g = per100gOf(p);
     lastAutoFilledName = (p.name || '').trim().toLowerCase();
   }
 
@@ -2489,14 +2489,18 @@ const UI = (() => {
     pendingPer100g = null;
   }
 
-  // Wpisy bez zapisanego per100g (ręczne, ze zdjęcia, głosowe, porcje przepisu) nie mają
-  // znanego składu na 100g — dorabiamy go z aktualnych wartości wpisu, żeby zmiana gramatury
-  // przy edycji też przeliczała makra proporcjonalnie, tak jak dla wpisów z etykiety/kodu.
-  function derivePer100gFromEntry(entry) {
+  // Skład na 100 g dla wpisu, produktu lub wartości z AI: zapisany z etykiety/kodu, a gdy go brak
+  // (wpis ręczny, ze zdjęcia, głosowy) — wyliczony z wartości wpisu, żeby zmiana gramatury zawsze
+  // przeliczała makra. Zapisany skład, który nie daje kcal wpisu, jest cudzy (do v86 zdjęcie po skanie
+  // kodu zostawiało skład poprzedniego produktu) — też liczymy go od nowa.
+  function per100gOf(entry) {
     const grams = Number(entry.grams);
-    if (!grams || grams <= 0) return null;
-    // zaokrąglenie do 0,1 — pełne 16 cyfr zjadało miejsce w localStorage przy każdej edycji
-    const per100 = (v) => Math.round(((Number(v) || 0) * 100 / grams) * 10) / 10;
+    const saved = entry.per100g || null;
+    if (!grams || grams <= 0) return saved;
+    if (saved && (entry.kcal == null || Math.abs((Number(saved.kcal) || 0) * grams / 100 - Number(entry.kcal)) <= 2)) return saved;
+    // zaokrąglenie do 0,01 — pełne 16 cyfr zjadało miejsce w localStorage, a przy 0,1 powrót do
+    // tej samej gramatury zmieniał makra (20 g → 20,1 g)
+    const per100 = (v) => Math.round((Number(v) || 0) * 10000 / grams) / 100;
     return {
       kcal: per100(entry.kcal),
       protein: per100(entry.protein),
@@ -2529,7 +2533,7 @@ const UI = (() => {
     const timing = entry ? { time: entry.time || nowTimeStr(), meal: entry.meal || mealFromTime(entry.time) } : defaultEntryTiming();
     document.getElementById('entryTime').value = timing.time;
     pendingSource = entry ? entry.source || 'manual' : 'manual';
-    pendingPer100g = entry ? (entry.per100g || derivePer100gFromEntry(entry)) : null;
+    pendingPer100g = entry ? per100gOf(entry) : null;
     selectMeal(timing.meal);
     buildProductCache();
     renderRecentProducts(!entry);
@@ -2633,6 +2637,12 @@ const UI = (() => {
     if (typeof result.carbs === 'number') document.getElementById('entryCarbs').value = Math.round(result.carbs * 10) / 10;
     if (typeof result.fat === 'number') document.getElementById('entryFat').value = Math.round(result.fat * 10) / 10;
     if (typeof result.fiber === 'number') document.getElementById('entryFiber').value = Math.round(result.fiber * 10) / 10;
+    // skład liczymy z tego, co widać w formularzu — inaczej zostałby skład poprzednio wybranego produktu
+    const val = (id) => document.getElementById(id).value;
+    pendingPer100g = val('entryKcal') === '' ? null : per100gOf({
+      grams: val('entryGrams'), kcal: val('entryKcal'), protein: val('entryProtein'),
+      carbs: val('entryCarbs'), fat: val('entryFat'), fiber: val('entryFiber') || null
+    });
   }
 
   // Na czas zapytania AI w modalu wpisu blokujemy przyciski skanu — drugie kliknięcie to drugie
@@ -2689,7 +2699,6 @@ const UI = (() => {
         recalcFromPer100g();
       } else {
         // Etykieta tylko z kolumną „porcja” (bez 100 g) — wartości wprost dla porcji
-        pendingPer100g = null;
         document.getElementById('entryGrams').value = labelServingGrams(result) || '';
         fillFormFromAnalysis(result.perServing);
       }
@@ -4855,6 +4864,7 @@ const UI = (() => {
     renderFirebaseAuthBlock,
     initFirebase,
     recalcFromPer100g,
+    per100gOf,
     clearPendingPer100g,
     autofillFromName,
     searchProducts,

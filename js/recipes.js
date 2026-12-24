@@ -409,13 +409,12 @@ const Recipes = (() => {
 
   function fillIngredientFromProduct(p) {
     document.getElementById('ingredientName').value = p.name;
-    if (p.per100g) {
-      document.getElementById('ingredientKcal').value = p.per100g.kcal || '';
-      document.getElementById('ingredientProtein').value = p.per100g.protein || '';
-      document.getElementById('ingredientCarbs').value = p.per100g.carbs || '';
-      document.getElementById('ingredientFat').value = p.per100g.fat || '';
-      document.getElementById('ingredientFiber').value = p.per100g.fiber || '';
-    }
+    const per100g = UI.per100gOf(p) || {}; // nieznany skład czyści pola — inaczej zostają wartości poprzedniego produktu
+    document.getElementById('ingredientKcal').value = per100g.kcal || '';
+    document.getElementById('ingredientProtein').value = per100g.protein || '';
+    document.getElementById('ingredientCarbs').value = per100g.carbs || '';
+    document.getElementById('ingredientFat').value = per100g.fat || '';
+    document.getElementById('ingredientFiber').value = per100g.fiber || '';
     if (p.grams) {
       // waga produktu staje się wagą sztuki — "5 jajek" to wtedy tylko wpisanie 5 w Sztuk
       document.getElementById('ingredientPieceGrams').value = p.grams;
@@ -438,16 +437,10 @@ const Recipes = (() => {
       seen.add(key);
       out.push({ name: name.trim(), per100g, grams: grams || null });
     };
-    Storage.getFavoriteProducts().forEach((p) => add(p.name, p.per100g, p.grams));
+    Storage.getFavoriteProducts().forEach((p) => add(p.name, UI.per100gOf(p), p.grams));
     Storage.getRecipes().forEach((r) => (r.ingredients || []).forEach((i) => add(i.name, i.per100g, null)));
     Storage.getUniqueProducts().forEach((e) => {
-      const g = Number(e.grams);
-      const per = (v) => Math.round(((Number(v) || 0) * 100 / g) * 10) / 10;
-      const per100g = e.per100g || (g > 0 ? {
-        kcal: per(e.kcal), protein: per(e.protein), carbs: per(e.carbs), fat: per(e.fat),
-        fiber: e.fiber != null ? per(e.fiber) : null
-      } : null);
-      add(e.name, per100g, g > 0 ? g : null);
+      add(e.name, UI.per100gOf(e), Number(e.grams) > 0 ? Number(e.grams) : null);
     });
     return out;
   }
