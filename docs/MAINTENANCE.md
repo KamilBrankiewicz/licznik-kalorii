@@ -45,6 +45,8 @@ Sekcje C4 (dokumentacja) i C5 (commit) obowiązują zawsze. W razie wątpliwośc
       sukces przez `UI.showAiToast`, błąd przez `UI.showAiError`/`UI.aiErrorText`.
 - [ ] Zapytanie wypełniające okno (AI, kod kreskowy) → `formGuard` przed `await`, sprawdzenie po nim i w `catch`
       (okno mogło zostać zamknięte lub otwarte dla innego rekordu). Datę dnia zapamiętaj przed `await`.
+- [ ] Nowe okno (`modal-overlay`) → wpis w `MODALS` w `ui.js`, inaczej gest Wstecz wyjdzie z aplikacji,
+      a dotknięcie obok go nie zamknie.
 
 ## C. Przed uznaniem zadania za zrobione
 

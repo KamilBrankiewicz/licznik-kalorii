@@ -1,4 +1,4 @@
-const CACHE_NAME = 'licznik-kalorii-v87';
+const CACHE_NAME = 'licznik-kalorii-v88';
 const NAVIGATION_TIMEOUT_MS = 3000;
 const APP_SHELL = [
   './',

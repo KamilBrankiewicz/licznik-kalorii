@@ -15,6 +15,12 @@ Format wpisu — nowe na górze:
 
 ---
 
+## [w toku] 2026-12-24 — Wygoda na telefonie i słaby zasięg (v88)
+**Co:** gest Wstecz na Androidzie zamyka otwarte okno zamiast wychodzić z aplikacji. Wstecz, Escape i dotknięcie obok okna pytają, zanim przepadną wpisane dane („Anuluj” zamyka od razu). Synchronizacja nie kasuje wpisywanej wagi, pasa ani nazwy leku i odświeża widok, który jest na ekranie (Historia, Przepisy, Ustawienia, Suplementy). Aplikacja otwiera się z kopii, gdy serwer zwraca błąd albo nie odpowiada w 3 s. Aparat i mikrofon wyłączają się po zamknięciu okna przed udzieleniem zgody. Dziennik pokazuje właściwy dzień po zmianie daty w Suplementach, a Historia nie jest pusta po powrocie z wyszukiwania.
+**Dlaczego:** drugi etap poprawek z analizy z 2026-12-24. Zmiana dnia w Suplementach była groźna: Dziennik pokazywał „Dziś”, a wpisy trafiały na inny dzień.
+**Pliki:** `js/ui.js`, `js/app.js`, `js/recipes.js`, `js/barcode.js`, `sw.js`, `index.html`, `docs/ARCHITECTURE.md`, `docs/MAINTENANCE.md`, `PLAN.md`.
+**Uwagi:** Wstecz obsługuje `CloseWatcher` (Chrome/Android), nie historia przeglądarki — bez niego Escape działa jak dawniej, a Wstecz jak wcześniej wychodzi. SW nie zapisuje już odpowiedzi nawigacji: strona błędu GitHuba nadpisywała `index.html` w cache.
+
 ## [w toku] 2026-12-24 — Poprawne liczby i szybszy Dziennik (v87)
 **Co:** zmiana gramatury przelicza kcal i makra także dla produktów z „Ostatnich”, „Ulubionych” i podpowiedzi oraz po zdjęciu, zrzucie i głosie. Wartości jednego produktu nie przechodzą na drugi (wpis i składnik przepisu). Wynik AI lub kodu kreskowego nie trafia do okna, które w międzyczasie zamknięto albo otwarto dla czegoś innego, a raport dnia zapisuje się pod dniem, dla którego go zlecono. Edycja otwarta przed północą zapisuje się pod swoim dniem. „Zapisz” w Ustawieniach nie cofa celów, które w trakcie przyszły z chmury. Dziennik i Historia rysują się szybko także z suplementem mającym „Tłuszcz na dawkę”.
 **Dlaczego:** błędy z analizy aplikacji z 2026-12-24 — zapisywały się złe liczby, a Dziennik zwalniał z każdym miesiącem danych (400 dni: 285 ms → 4 ms na komputerze).

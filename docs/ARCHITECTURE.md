@@ -260,8 +260,9 @@ kasowanie dokumentów w Firestore nie działa — drugie urządzenie wypchnęło
 ## 5. Service worker
 
 `sw.js`, dwie strategie:
-- **nawigacja** (`request.mode === 'navigate'`) → network-first, fallback na cache.
-  Nowy `index.html` dociera natychmiast.
+- **nawigacja** (`request.mode === 'navigate'`) → network-first; kopia z cache, gdy nie ma sieci, serwer
+  zwraca błąd albo nie odpowiada w 3 s. Nowy `index.html` dociera natychmiast. Odpowiedzi nawigacji nie są
+  zapisywane — kopia pochodzi z `install`, więc pasuje do JS tej samej wersji.
 - **zasoby** (JS/CSS/ikony) → stale-while-revalidate. Odpowiedź z cache, aktualizacja w tle.
 
 Konsekwencja: po deployu przez chwilę działa **nowy HTML ze starym JS**. Od v67 `app.js` przeładowuje

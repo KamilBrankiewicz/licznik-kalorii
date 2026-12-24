@@ -77,6 +77,8 @@
   - v73: „Tłuszcz na dawkę (g)” w suplemencie — odhaczone dawki olejów doliczają się do tłuszczu i kcal dnia
   - v74: skaner kodu kreskowego z kreatora przepisu wyświetla się nad modalem przepisu (wcześniej był pod spodem)
   - v75: w kreatorze przepisu przycisk „📦 Zdjęcie składnika” (od v76, wcześniej „Opakowanie”) — zdjęcie opakowania lub samego produktu (bez tabeli /100g), Gemini rozpoznaje produkt i szuka jego wartości odżywczych (Google Search)
+  - v88: gest Wstecz zamyka okno, pytanie przed utratą wpisanych danych, sync nie kasuje wpisywanej wagi i odświeża
+    widok na ekranie, otwieranie z kopii przy słabym zasięgu, aparat i mikrofon gasną po anulowaniu
   - v87: poprawne przeliczanie gramatury, spóźnione wyniki AI nie psują innego wpisu, edycja przez północ, cele z chmury
     przy otwartych Ustawieniach, szybki Dziennik z olejami w suplementach
   - v86: jakość masy / redukcji na karcie wagi (tłuszcz i reszta z InBody i wagi domowej, pas)
