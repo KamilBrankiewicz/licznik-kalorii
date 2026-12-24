@@ -1,4 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
+  UI.initModals();
   UI.renderDiary();
   UI.handleLaunchAction();
   UI.updateSupplementsNavVisibility();
@@ -32,9 +33,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('fabAdd').addEventListener('click', () => UI.openEntryModal());
   document.getElementById('cancelEntryBtn').addEventListener('click', () => UI.closeEntryModal());
   document.getElementById('saveEntryBtn').addEventListener('click', () => UI.saveEntryFromForm());
-  document.getElementById('entryModalOverlay').addEventListener('click', (e) => {
-    if (e.target.id === 'entryModalOverlay') UI.closeEntryModal();
-  });
 
   document.getElementById('scanLabelBtn').addEventListener('click', () => {
     document.getElementById('labelFileInput').click();
@@ -72,9 +70,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('barcodeManualInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') UI.submitManualBarcode(e.target.value);
-  });
-  document.getElementById('barcodeOverlay').addEventListener('click', (e) => {
-    if (e.target.id === 'barcodeOverlay') UI.cancelBarcode();
   });
 
   document.getElementById('entryGrams').addEventListener('input', () => UI.recalcFromPer100g());
@@ -135,18 +130,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (file) Recipes.handleRecipeScreenshot(file);
     e.target.value = '';
   });
-  document.getElementById('recipeModalOverlay').addEventListener('click', (e) => {
-    if (e.target.id === 'recipeModalOverlay') Recipes.closeRecipeModal();
-  });
   document.getElementById('recipeCookedWeight').addEventListener('input', () => Recipes.renderRecipeIngredients());
 
   // Składnik
   document.getElementById('recipeAddIngredientBtn').addEventListener('click', () => Recipes.openIngredientModal());
   document.getElementById('cancelIngredientBtn').addEventListener('click', () => Recipes.closeIngredientModal());
   document.getElementById('saveIngredientBtn').addEventListener('click', () => Recipes.saveIngredient());
-  document.getElementById('ingredientModalOverlay').addEventListener('click', (e) => {
-    if (e.target.id === 'ingredientModalOverlay') Recipes.closeIngredientModal();
-  });
   document.getElementById('ingredientScanLabelBtn').addEventListener('click', () => {
     document.getElementById('ingredientLabelFileInput').click();
   });
@@ -182,9 +171,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // Porcja z przepisu
   document.getElementById('cancelPortionBtn').addEventListener('click', () => Recipes.closePortionModal());
   document.getElementById('savePortionBtn').addEventListener('click', () => Recipes.savePortionEntry());
-  document.getElementById('portionModalOverlay').addEventListener('click', (e) => {
-    if (e.target.id === 'portionModalOverlay') Recipes.closePortionModal();
-  });
   document.getElementById('portionRecipeSelect').addEventListener('change', () => {
     Recipes.updatePortionRecipeInfo();
     Recipes.updatePortionPreview();
@@ -197,27 +183,12 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => Recipes.selectPortionMeal(btn.dataset.meal));
   });
 
+  // Dotknięcie obok okna i Escape. Z CloseWatcherem Escape (i gest Wstecz) obsługuje UI.initModals
+  document.querySelectorAll('.modal-overlay').forEach((overlay) => {
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) UI.dismissTopModal(); });
+  });
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (document.getElementById('barcodeOverlay').classList.contains('active')) {
-      UI.cancelBarcode();
-    } else if (document.getElementById('ingredientModalOverlay').classList.contains('active')) {
-      Recipes.closeIngredientModal();
-    } else if (document.getElementById('recipeModalOverlay').classList.contains('active')) {
-      Recipes.closeRecipeModal();
-    } else if (document.getElementById('portionModalOverlay').classList.contains('active')) {
-      Recipes.closePortionModal();
-    } else if (document.getElementById('entryModalOverlay').classList.contains('active')) {
-      UI.closeEntryModal();
-    } else if (document.getElementById('goalModalOverlay').classList.contains('active')) {
-      UI.closeGoalModal();
-    } else if (document.getElementById('analysisGoalPickerOverlay').classList.contains('active')) {
-      UI.closeGoalPickerModal();
-    } else if (document.getElementById('suppModalOverlay').classList.contains('active')) {
-      UI.closeSupplementModal();
-    } else if (document.getElementById('summaryExportOverlay').classList.contains('active')) {
-      UI.closeSummaryExportModal();
-    }
+    if (e.key === 'Escape' && !('CloseWatcher' in window)) UI.dismissTopModal();
   });
 
   document.querySelectorAll('#goalModeSelect button').forEach((btn) => {
@@ -245,9 +216,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('cancelSummaryExportBtn').addEventListener('click', () => UI.closeSummaryExportModal());
   document.getElementById('downloadSummaryBtn').addEventListener('click', () => UI.downloadSummaryExport());
   document.getElementById('shareSummaryBtn').addEventListener('click', () => UI.shareSummaryExport());
-  document.getElementById('summaryExportOverlay').addEventListener('click', (e) => {
-    if (e.target.id === 'summaryExportOverlay') UI.closeSummaryExportModal();
-  });
   document.getElementById('importDataBtn').addEventListener('click', () => {
     document.getElementById('importFileInput').click();
   });
@@ -264,21 +232,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('newGoalBtn').addEventListener('click', () => UI.openGoalModal());
   document.getElementById('cancelGoalBtn').addEventListener('click', () => UI.closeGoalModal());
   document.getElementById('saveGoalBtn').addEventListener('click', () => UI.saveGoalFromForm());
-  document.getElementById('goalModalOverlay').addEventListener('click', (e) => {
-    if (e.target.id === 'goalModalOverlay') UI.closeGoalModal();
-  });
   document.getElementById('cancelAnalysisGoalPickerBtn').addEventListener('click', () => UI.closeGoalPickerModal());
-  document.getElementById('analysisGoalPickerOverlay').addEventListener('click', (e) => {
-    if (e.target.id === 'analysisGoalPickerOverlay') UI.closeGoalPickerModal();
-  });
 
   // ── Suplementy i leki (Ustawienia) ──
   document.getElementById('newSupplementBtn').addEventListener('click', () => UI.openSupplementModal());
   document.getElementById('cancelSuppBtn').addEventListener('click', () => UI.closeSupplementModal());
   document.getElementById('saveSuppBtn').addEventListener('click', () => UI.saveSupplementFromForm());
-  document.getElementById('suppModalOverlay').addEventListener('click', (e) => {
-    if (e.target.id === 'suppModalOverlay') UI.closeSupplementModal();
-  });
   document.getElementById('suppScheduleType').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-schedule]');
     if (!btn) return;

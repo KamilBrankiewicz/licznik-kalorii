@@ -2543,6 +2543,63 @@ const UI = (() => {
     return () => session === formSessions[form];
   }
 
+  // ── Zamykanie okna gestem Wstecz, klawiszem Escape i dotknięciem obok ──
+  // Kolejność = od wierzchu. asks: okno z formularzem — pytamy, zanim przepadną wpisane dane
+  // (przycisk „Anuluj” zamyka od razu).
+  const MODALS = [
+    { id: 'barcodeOverlay', close: () => cancelBarcode() },
+    { id: 'ingredientModalOverlay', close: () => Recipes.closeIngredientModal(), asks: true },
+    { id: 'recipeModalOverlay', close: () => Recipes.closeRecipeModal(), asks: true },
+    { id: 'portionModalOverlay', close: () => Recipes.closePortionModal() },
+    { id: 'entryModalOverlay', close: () => closeEntryModal(), asks: true },
+    { id: 'goalModalOverlay', close: () => closeGoalModal(), asks: true },
+    { id: 'analysisGoalPickerOverlay', close: () => closeGoalPickerModal() },
+    { id: 'suppModalOverlay', close: () => closeSupplementModal(), asks: true },
+    { id: 'summaryExportOverlay', close: () => closeSummaryExportModal() }
+  ];
+  const openModals = new Map(); // id otwartego okna → zawartość formularza w chwili otwarcia
+  let backWatcher = null;
+
+  const isModalOpen = (id) => document.getElementById(id).classList.contains('active');
+
+  // Oprócz pól: składniki przepisu i napis na przycisku nagrywania (niewysłane nagranie też jest daną)
+  function formState(id) {
+    const fields = 'input:not([type=file]), textarea, select, #recipeIngredientsList, #recipeVoiceBtn';
+    return [...document.getElementById(id).querySelectorAll(fields)]
+      .map((el) => (el.type === 'checkbox' ? el.checked : el.value || el.textContent)).join('\n');
+  }
+
+  function dismissTopModal() {
+    const top = MODALS.find((m) => isModalOpen(m.id));
+    if (!top) return;
+    if (top.asks && formState(top.id) !== openModals.get(top.id)
+      && !confirm('Zamknąć bez zapisywania? Wpisane dane przepadną.')) return;
+    top.close();
+  }
+
+  // Android: gest Wstecz przy otwartym oknie wychodził z aplikacji. CloseWatcher przejmuje go (oraz Escape)
+  // dopóki jakieś okno jest otwarte. Działa jednorazowo, więc po każdym użyciu uzbrajamy go od nowa.
+  function syncModals() {
+    MODALS.forEach(({ id }) => {
+      if (!isModalOpen(id)) openModals.delete(id);
+      else if (!openModals.has(id)) openModals.set(id, formState(id));
+    });
+    if (!('CloseWatcher' in window)) return;
+    if (openModals.size && !backWatcher) {
+      backWatcher = new CloseWatcher();
+      backWatcher.onclose = () => { backWatcher = null; dismissTopModal(); syncModals(); };
+    } else if (!openModals.size && backWatcher) {
+      backWatcher.destroy();
+      backWatcher = null;
+    }
+  }
+
+  // Okna otwiera i zamyka klasa „active” w wielu miejscach — obserwujemy ją zamiast dopisywać wywołania wszędzie
+  function initModals() {
+    const observer = new MutationObserver(syncModals);
+    MODALS.forEach(({ id }) => observer.observe(document.getElementById(id), { attributeFilter: ['class'] }));
+  }
+
   function openEntryModal(entryId) {
     bumpForm('entry');
     document.getElementById('entryFormError').textContent = '';
@@ -4937,6 +4994,8 @@ const UI = (() => {
     per100gOf,
     bumpForm,
     formGuard,
+    initModals,
+    dismissTopModal,
     clearPendingPer100g,
     autofillFromName,
     searchProducts,

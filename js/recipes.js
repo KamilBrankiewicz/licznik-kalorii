@@ -262,9 +262,11 @@ const Recipes = (() => {
     }
 
     const recorder = Voice.createAudioRecorder();
+    const isCurrent = UI.formGuard('recipe');
     try {
       await recorder.start();
     } catch (err) {
+      if (!isCurrent()) return;
       if (err.message === 'PERMISSION_DENIED') {
         errorEl.textContent = 'Brak dostępu do mikrofonu. Zezwól na dostęp w ustawieniach przeglądarki.';
       } else {
@@ -272,6 +274,8 @@ const Recipes = (() => {
       }
       return;
     }
+
+    if (!isCurrent()) { recorder.discard(); return; } // okno zamknięto przy pytaniu o mikrofon
 
     recipeAudioRecorder = recorder;
     setRecipeVoiceUiState('recording');
@@ -706,12 +710,12 @@ const Recipes = (() => {
     ingredientBarcodeActive = false;
     Barcode.stop();
     document.getElementById('barcodeOverlay').classList.remove('active');
-    document.getElementById('ingredientModalOverlay').classList.add('active');
     return true;
   }
 
+  // Skaner leży nad oknem składnika (z-index w CSS), więc okno zostaje otwarte pod spodem
   function openIngredientBarcodeScanner() {
-    closeIngredientModal();
+    UI.bumpForm('ingredient');
     const statusEl = document.getElementById('barcodeStatus');
     const video = document.getElementById('barcodeVideo');
     statusEl.textContent = '';
@@ -757,7 +761,6 @@ const Recipes = (() => {
       document.getElementById('barcodeOverlay').classList.remove('active');
       ingredientBarcodeActive = false;
 
-      document.getElementById('ingredientModalOverlay').classList.add('active');
       if (product.name) document.getElementById('ingredientName').value = product.name;
       if (product.per100g) {
         document.getElementById('ingredientKcal').value = product.per100g.kcal || '';
